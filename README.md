@@ -30,6 +30,14 @@ xcodebuild -project name7.xcodeproj -scheme name7 -configuration Debug -derivedD
 
 시스템 옵션 "Caps Lock 키로 ABC 입력 소스 전환"이 켜져 있으면 앱에 경고가 뜬다. **키보드 설정 열기**를 눌러 키보드 설정 > 텍스트 입력 > 입력 소스 편집…에서 이 옵션을 끈다.
 
+## 길게 눌러 대문자 고정 (선택)
+
+Caps Lock은 짧게 누르면 한/영을 바꾸고, 기본으로는 대문자는 Shift로만 입력한다.
+메뉴 막대의 입력 메뉴에서 name7을 고른 상태로 **길게 눌러 대문자 고정**을 켜면, Caps Lock을 0.5초 이상 눌렀다 뗄 때 방금 한 한/영 전환은 취소되고 영문 대문자 고정이 켜지거나 꺼진다.
+
+이 옵션은 "입력 모니터링" 권한이 필요하다. 처음 켤 때 macOS가 권한을 묻는다. 허용한 뒤에는 메뉴에서 옵션을 한 번 껐다 다시 켠다. 이미 거부했다면 시스템 설정 > 개인정보 보호 및 보안 > 입력 모니터링에서 `Name7InputMethod`를 켠다.
+옵션을 끈 상태로는 권한을 묻지 않고, 한/영 전환은 권한 없이 그대로 동작한다.
+
 지울 때는 **제거**를 누른다. 입력 소스를 끄고, 입력기 프로세스를 종료하고, `~/Library/Input Methods/Name7InputMethod.app`을 지운다.
 
 Git conventions: [docs/contributing/git](docs/contributing/git/)
