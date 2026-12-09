@@ -148,6 +148,21 @@ func koreanLettersWithAModifierCommitAndPassThrough(modifier: KeyModifiers) {
     #expect(typed.joined() == "abcdefghijklmnopqrstuvwxyz")
 }
 
+@Test(arguments: [InputMode.korean, .english], [KeyModifiers(), .shift])
+func everyLetterKeyIsHandledInBothModes(mode: InputMode, modifiers: KeyModifiers) {
+    for (character, keyCode) in keyCodes {
+        var fixture = Fixture(mode: mode)
+        let output = fixture.engine.handle(key(keyCode, modifiers))
+        switch mode {
+        case .korean:
+            #expect(output.insert.isEmpty && output.marked?.isEmpty == false, "\(character)")
+        case .english:
+            let expected = modifiers.contains(.shift) ? character.uppercased() : String(character)
+            #expect(output == EngineOutput(insert: expected), "\(character)")
+        }
+    }
+}
+
 @Test(arguments: [KeyModifiers.option, .command, .control])
 func englishLettersWithAModifierPassThrough(modifier: KeyModifiers) {
     var fixture = Fixture(mode: .english)
