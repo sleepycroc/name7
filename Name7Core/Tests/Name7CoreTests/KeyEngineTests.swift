@@ -1,0 +1,193 @@
+import Foundation
+import Testing
+@testable import Name7Core
+
+private let keyCodes: [Character: UInt16] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
+    "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35,
+    "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
+]
+private let returnKey: UInt16 = 36
+private let tab: UInt16 = 48
+private let space: UInt16 = 49
+private let backquote: UInt16 = 50
+private let backspace: UInt16 = 51
+private let escape: UInt16 = 53
+private let leftArrow: UInt16 = 123
+private let digitOne: UInt16 = 18
+
+private func key(_ keyCode: UInt16, _ modifiers: KeyModifiers = []) -> EngineEvent {
+    .key(keyCode: keyCode, characters: "", modifiers: modifiers)
+}
+
+private func letter(_ character: Character, _ modifiers: KeyModifiers = []) -> EngineEvent {
+    key(keyCodes[character]!, modifiers)
+}
+
+private struct Fixture {
+    let suite = TestDefaults()
+    var engine: KeyEngine
+    var state: SharedInputState { engine.state }
+
+    init(mode: InputMode = .korean) {
+        suite.defaults.set(mode.rawValue, forKey: SharedInputState.modeKey)
+        engine = KeyEngine(state: SharedInputState(defaults: suite.defaults))
+    }
+
+    /// Types QWERTY letters (uppercase = Shift) and returns every output.
+    mutating func type(_ letters: String) -> [EngineOutput] {
+        letters.map { engine.handle(letter(Character($0.lowercased()), $0.isUppercase ? .shift : [])) }
+    }
+}
+
+@Test func hundredTapsToggleAndNotifyExactlyHundredTimes() {
+    var fixture = Fixture()
+    var taps: [InputMode] = []
+    let token = fixture.state.addObserver { change in
+        if change.reason == .capsLockTap { taps.append(change.mode) }
+    }
+    var modes: [InputMode] = []
+    for _ in 0..<100 {
+        _ = fixture.engine.handle(.capsLockTap)
+        modes.append(fixture.state.mode)
+    }
+    let expected = (0..<100).map { $0.isMultiple(of: 2) ? InputMode.english : .korean }
+    #expect(modes == expected)
+    #expect(taps == expected)
+    token.cancel()
+}
+
+@Test func tapWhileComposingCommitsAndTheNextKeyUsesTheNewMode() {
+    var fixture = Fixture()
+    #expect(fixture.type("gks").last == EngineOutput(insert: "", marked: "한"))
+    #expect(fixture.engine.handle(.capsLockTap) == EngineOutput(insert: "한", marked: nil))
+    #expect(fixture.engine.handle(letter("g")) == EngineOutput(insert: "g"))
+    #expect(fixture.engine.handle(.capsLockTap) == EngineOutput())
+    #expect(fixture.engine.handle(letter("g")) == EngineOutput(marked: "ㅎ"))
+}
+
+@Test func longPressAfterTapKeepsTheModeAndTogglesUppercaseLock() {
+    var fixture = Fixture()
+    var reasons: [StateChange.Reason] = []
+    let token = fixture.state.addObserver { reasons.append($0.reason) }
+
+    _ = fixture.engine.handle(.capsLockTap)
+    #expect(fixture.engine.handle(.capsLockLongPress) == EngineOutput())
+    #expect(fixture.state.mode == .korean)
+    #expect(fixture.state.uppercaseLock)
+    #expect(SharedInputState(defaults: fixture.suite.defaults).mode == .korean)
+
+    _ = fixture.engine.handle(.capsLockTap)
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.mode == .korean)
+    #expect(!fixture.state.uppercaseLock)
+    #expect(reasons == [.restored, .capsLockTap, .capsLockLongPress, .capsLockTap, .capsLockLongPress])
+    token.cancel()
+}
+
+@Test func longPressWithoutAPendingTapOnlyTogglesUppercaseLock() {
+    var fixture = Fixture()
+    _ = fixture.engine.handle(.capsLockTap)
+    _ = fixture.engine.handle(letter("a"))
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.mode == .english)
+    #expect(fixture.state.uppercaseLock)
+
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.mode == .english)
+    #expect(!fixture.state.uppercaseLock)
+}
+
+@Test func twoEnginesSharingOneStateSeeTheSameMode() {
+    var first = Fixture()
+    var second = KeyEngine(state: first.state)
+    _ = first.engine.handle(.capsLockTap)
+    #expect(second.state.mode == .english)
+    #expect(second.handle(letter("a")) == EngineOutput(insert: "a"))
+    _ = second.handle(.capsLockTap)
+    #expect(first.state.mode == .korean)
+    #expect(first.engine.handle(letter("a")) == EngineOutput(marked: "ㅁ"))
+}
+
+@Test func koreanLettersComposeThroughDubeolsik() {
+    var fixture = Fixture()
+    let outputs = fixture.type("gksrmf")
+    #expect(outputs.map(\.insert).joined() == "한")
+    #expect(outputs.last == EngineOutput(insert: "", marked: "글"))
+    #expect(fixture.type("Rk") == [EngineOutput(insert: "글", marked: "ㄲ"), EngineOutput(marked: "까")])
+}
+
+@Test func koreanLettersIgnoreTheCapsLockFlag() {
+    var fixture = Fixture()
+    #expect(fixture.engine.handle(letter("r", .capsLock)) == EngineOutput(marked: "ㄱ"))
+}
+
+@Test(arguments: [KeyModifiers.option, .command, .control])
+func koreanLettersWithAModifierCommitAndPassThrough(modifier: KeyModifiers) {
+    var fixture = Fixture()
+    _ = fixture.type("rk")
+    #expect(fixture.engine.handle(letter("a", modifier)) == EngineOutput(insert: "가", passThrough: true))
+}
+
+@Test func englishLettersFollowShiftAndUppercaseLockOnly() {
+    var fixture = Fixture(mode: .english)
+    #expect(fixture.engine.handle(letter("a")) == EngineOutput(insert: "a"))
+    #expect(fixture.engine.handle(letter("a", .shift)) == EngineOutput(insert: "A"))
+    #expect(fixture.engine.handle(letter("a", .capsLock)) == EngineOutput(insert: "a"))
+    #expect(fixture.engine.handle(letter("a", [.capsLock, .shift])) == EngineOutput(insert: "A"))
+
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.uppercaseLock)
+    #expect(fixture.engine.handle(letter("a")) == EngineOutput(insert: "A"))
+    #expect(fixture.engine.handle(letter("a", .shift)) == EngineOutput(insert: "A"))
+}
+
+@Test func englishLettersMapEveryAnsiKeyCode() {
+    var fixture = Fixture(mode: .english)
+    let typed = keyCodes.sorted { $0.key < $1.key }.map { fixture.engine.handle(key($0.value)).insert }
+    #expect(typed.joined() == "abcdefghijklmnopqrstuvwxyz")
+}
+
+@Test(arguments: [KeyModifiers.option, .command, .control])
+func englishLettersWithAModifierPassThrough(modifier: KeyModifiers) {
+    var fixture = Fixture(mode: .english)
+    #expect(fixture.engine.handle(letter("a", modifier)) == EngineOutput(passThrough: true))
+}
+
+@Test func koreanBackquoteCommitsAndInsertsWon() {
+    var fixture = Fixture()
+    _ = fixture.type("rk")
+    #expect(fixture.engine.handle(key(backquote)) == EngineOutput(insert: "가₩"))
+    #expect(fixture.engine.handle(key(backquote, .shift)) == EngineOutput(passThrough: true))
+}
+
+@Test func englishBackquotePassesThrough() {
+    var fixture = Fixture(mode: .english)
+    #expect(fixture.engine.handle(key(backquote)) == EngineOutput(passThrough: true))
+}
+
+@Test func backspaceDeletesOneJamoWhileComposingThenPassesThrough() {
+    var fixture = Fixture()
+    _ = fixture.type("ekfr")
+    #expect(fixture.engine.handle(key(backspace)) == EngineOutput(marked: "달"))
+    #expect(fixture.engine.handle(key(backspace)) == EngineOutput(marked: "다"))
+    #expect(fixture.engine.handle(key(backspace)) == EngineOutput(marked: "ㄷ"))
+    #expect(fixture.engine.handle(key(backspace)) == EngineOutput(marked: nil))
+    #expect(fixture.engine.handle(key(backspace)) == EngineOutput(passThrough: true))
+}
+
+@Test(arguments: [space, returnKey, tab, escape, leftArrow, digitOne])
+func nonLetterKeysCommitAndPassThrough(keyCode: UInt16) {
+    var fixture = Fixture()
+    _ = fixture.type("rk")
+    #expect(fixture.engine.handle(key(keyCode)) == EngineOutput(insert: "가", passThrough: true))
+    #expect(fixture.engine.handle(key(keyCode)) == EngineOutput(passThrough: true))
+}
+
+@Test func commitRequestCommitsAndClearsMarkedText() {
+    var fixture = Fixture()
+    _ = fixture.type("rk")
+    #expect(fixture.engine.handle(.commit) == EngineOutput(insert: "가", marked: nil))
+    #expect(fixture.engine.handle(.commit) == EngineOutput())
+    #expect(fixture.engine.handle(letter("k")) == EngineOutput(marked: "ㅏ"))
+}
