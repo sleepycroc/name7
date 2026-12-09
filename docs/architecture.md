@@ -22,3 +22,21 @@
   - `Name7InputMethod/AppDelegate.swift` - created by A with an empty `applicationDidFinishLaunching`; D adds `InputRuntime.shared` start-up; E adds exactly one line `IndicatorController.start(runtime: .shared)`; F adds exactly one line `LongPressMonitor.start(runtime: .shared)`.
   - `InputRuntime` (D, `Name7InputMethod/InputRuntime.swift`, `@MainActor`, `static let shared`): the single per-process owner of `state: SharedInputState`, `weak var activeController: Name7InputController?`, `func caretRect() -> NSRect?` (via the active client's `attributes(forCharacterIndex:lineHeightRectangle:)`), `func send(_ event: EngineEvent)` (routes to the active controller's engine and applies its output; with no active controller it applies the state-only effect, e.g. `.capsLockLongPress` still toggles `uppercaseLock` via `state`), and `let menu: NSMenu` returned by every controller's `menu()`. E uses only `state` + `caretRect()`; F uses only `send(.capsLockLongPress)` and appends its item to `menu`.
 - Installer (G) is independent of the engine: it only copies/registers the IME bundle built by A, with its decision logic in `InstallPlan`.
+
+## Caps Lock strategy (D, chosen in #6)
+
+Every Caps Lock key `flagsChanged` event (keyCode 57) is one `.capsLockTap`, whichever way the system lock went, and the IME then turns the system lock off with `IOHIDSetModifierLockState` (IOHIDSystem parameter connection, no permission prompt). The lock also gets turned off when the IME activates and whenever another `flagsChanged` event shows it on. macOS reports lock changes made through IOKit as `flagsChanged` with keyCode 255, so the reset never counts as a tap. Other `flagsChanged` events (Shift and the other modifiers) pass through untouched and never reach the engine.
+
+Measured on macOS 26.6 in TextEdit. Each tap was emulated the way the keyboard driver does it: a keyCode-57 `flagsChanged` event carrying the toggled lock state, then the HID lock set to that state. Each row is a burst of 20 taps, counted from the `capslock` os_log category:
+
+| Strategy | Tap interval | Taps handled / mode toggles | System lock after the burst | Lock reset after a tap (median / max) |
+|---|---|---|---|---|
+| (a) toggle on every keyCode-57 event | 50, 100, 200 ms | 20 / 20 | follows the tap count: ON after a burst that started ON, ON after any odd count | never reset |
+| (b) as specified: toggle only when the lock turns on, then reset it | 30 ms | 19 / 19 | OFF | 12 / 26 ms |
+| (b) as specified | 50 ms | 19 / 19 and 20 / 20 | OFF | 13-15 / 30-36 ms |
+| (b) as specified | 100, 200 ms | 20 / 20 | OFF | 14 / 50-64 ms |
+| chosen: every keyCode-57 event toggles, then reset | 30 ms | 20 / 20 | OFF | 11 / 18 ms |
+| chosen | 50 ms (3 runs) | 20 / 20 each | OFF | 13-17 / 20-74 ms |
+| chosen | 100, 200 ms | 20 / 20 | OFF | 13-14 / 46-51 ms |
+
+Strategy (a) leaves the lock ON half the time, so text typed into fields that bypass the IME (password fields) comes out uppercase. Strategy (b) as specified drops a tap that lands before the previous reset has taken effect: that tap turns the lock off instead of on. The chosen rule counts that tap too and still keeps the lock off.
