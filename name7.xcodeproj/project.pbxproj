@@ -1,0 +1,413 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4E3700000000000000000F01 /* Name7Core in Frameworks */ = {isa = PBXBuildFile; productRef = 4E3700000000000000000F21 /* Name7Core */; };
+		4E3700000000000000000F02 /* Name7Core in Frameworks */ = {isa = PBXBuildFile; productRef = 4E3700000000000000000F22 /* Name7Core */; };
+		4E3700000000000000000F03 /* Name7InputMethod.app in Embed Input Method */ = {isa = PBXBuildFile; fileRef = 4E37000000000000000000C1 /* Name7InputMethod.app */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4E3700000000000000000F10 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4E37000000000000000000A0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4E37000000000000000000D1;
+			remoteInfo = Name7InputMethod;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4E37000000000000000000E7 /* Embed Input Method */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 7;
+			files = (
+				4E3700000000000000000F03 /* Name7InputMethod.app in Embed Input Method */,
+			);
+			name = "Embed Input Method";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		4E37000000000000000000C1 /* Name7InputMethod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Name7InputMethod.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4E37000000000000000000C2 /* name7.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = name7.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4E37000000000000000000B3 /* Exceptions for "Name7InputMethod" folder in "Name7InputMethod" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 4E37000000000000000000D1 /* Name7InputMethod */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		4E37000000000000000000B1 /* Name7InputMethod */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4E37000000000000000000B3 /* Exceptions for "Name7InputMethod" folder in "Name7InputMethod" target */,
+			);
+			path = Name7InputMethod;
+			sourceTree = "<group>";
+		};
+		4E37000000000000000000B2 /* Name7App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Name7App;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4E37000000000000000000E2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4E3700000000000000000F01 /* Name7Core in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E37000000000000000000E5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4E3700000000000000000F02 /* Name7Core in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4E37000000000000000000A1 = {
+			isa = PBXGroup;
+			children = (
+				4E37000000000000000000B1 /* Name7InputMethod */,
+				4E37000000000000000000B2 /* Name7App */,
+				4E37000000000000000000A2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4E37000000000000000000A2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4E37000000000000000000C1 /* Name7InputMethod.app */,
+				4E37000000000000000000C2 /* name7.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4E37000000000000000000D1 /* Name7InputMethod */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4E3700000000000000000F33 /* Build configuration list for PBXNativeTarget "Name7InputMethod" */;
+			buildPhases = (
+				4E37000000000000000000E1 /* Sources */,
+				4E37000000000000000000E2 /* Frameworks */,
+				4E37000000000000000000E3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4E37000000000000000000B1 /* Name7InputMethod */,
+			);
+			name = Name7InputMethod;
+			packageProductDependencies = (
+				4E3700000000000000000F21 /* Name7Core */,
+			);
+			productName = Name7InputMethod;
+			productReference = 4E37000000000000000000C1 /* Name7InputMethod.app */;
+			productType = "com.apple.product-type.application";
+		};
+		4E37000000000000000000D2 /* name7 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4E3700000000000000000F36 /* Build configuration list for PBXNativeTarget "name7" */;
+			buildPhases = (
+				4E37000000000000000000E4 /* Sources */,
+				4E37000000000000000000E5 /* Frameworks */,
+				4E37000000000000000000E6 /* Resources */,
+				4E37000000000000000000E7 /* Embed Input Method */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4E3700000000000000000F11 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4E37000000000000000000B2 /* Name7App */,
+			);
+			name = name7;
+			packageProductDependencies = (
+				4E3700000000000000000F22 /* Name7Core */,
+			);
+			productName = name7;
+			productReference = 4E37000000000000000000C2 /* name7.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4E37000000000000000000A0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					4E37000000000000000000D1 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					4E37000000000000000000D2 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = 4E3700000000000000000F30 /* Build configuration list for PBXProject "name7" */;
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ko,
+				Base,
+			);
+			mainGroup = 4E37000000000000000000A1;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				4E3700000000000000000F20 /* XCLocalSwiftPackageReference "Name7Core" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4E37000000000000000000A2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4E37000000000000000000D2 /* name7 */,
+				4E37000000000000000000D1 /* Name7InputMethod */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4E37000000000000000000E3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E37000000000000000000E6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4E37000000000000000000E1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E37000000000000000000E4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4E3700000000000000000F11 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4E37000000000000000000D1 /* Name7InputMethod */;
+			targetProxy = 4E3700000000000000000F10 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4E3700000000000000000F31 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 0.1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		4E3700000000000000000F32 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 0.1.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		4E3700000000000000000F34 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Name7InputMethod/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.sleepycroc.inputmethod.name7;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		4E3700000000000000000F35 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Name7InputMethod/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.sleepycroc.inputmethod.name7;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		4E3700000000000000000F37 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = name7;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.sleepycroc.name7;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		4E3700000000000000000F38 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = name7;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.sleepycroc.name7;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4E3700000000000000000F30 /* Build configuration list for PBXProject "name7" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E3700000000000000000F31 /* Debug */,
+				4E3700000000000000000F32 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4E3700000000000000000F33 /* Build configuration list for PBXNativeTarget "Name7InputMethod" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E3700000000000000000F34 /* Debug */,
+				4E3700000000000000000F35 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4E3700000000000000000F36 /* Build configuration list for PBXNativeTarget "name7" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E3700000000000000000F37 /* Debug */,
+				4E3700000000000000000F38 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		4E3700000000000000000F20 /* XCLocalSwiftPackageReference "Name7Core" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Name7Core;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4E3700000000000000000F21 /* Name7Core */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Name7Core;
+		};
+		4E3700000000000000000F22 /* Name7Core */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Name7Core;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 4E37000000000000000000A0 /* Project object */;
+}
