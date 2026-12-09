@@ -6,8 +6,20 @@ struct InstallStatus: Equatable {
     var bundleInstalled = false
     var registered = false
     var enabled = false
-    var selected = false
     var capsLockRomanSwitchOn = false
+
+    /// Whether the input menu lists name7 cannot be read without a permission,
+    /// so once it is installed the view always shows how to add and pick it.
+    var showsMenuGuide: Bool { bundleInstalled && registered }
+
+    var failure: String? {
+        switch InstallPlan.unconfirmedStep(bundleInstalled: bundleInstalled, registered: registered, enabled: enabled) {
+        case .copy: "입력기 파일을 복사하지 못했습니다."
+        case .register: "입력 소스 등록이 확인되지 않습니다."
+        case .enable: "입력 소스를 켜지 못했습니다."
+        case nil: nil
+        }
+    }
 }
 
 enum InstallError: LocalizedError {
@@ -29,11 +41,14 @@ enum InstallError: LocalizedError {
 final class Installer {
     private(set) var status = InstallStatus()
     private(set) var message: String?
+    private var currentSourceID = ""
+    private var selectableSourceIDs: [String] = []
 
     private let fileManager = FileManager.default
     private let installedURL = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Input Methods/Name7InputMethod.app", directoryHint: .isDirectory)
     private let embeddedURL = Bundle.main.url(forResource: "Name7InputMethod", withExtension: "app")
+    private let previousSourceKey = "previousInputSourceID"
 
     init() {
         refresh()
@@ -47,9 +62,10 @@ final class Installer {
                 bundleInstalled: fileManager.fileExists(atPath: installedURL.path),
                 registered: sources.registered,
                 enabled: sources.enabled,
-                selected: sources.selected,
                 capsLockRomanSwitchOn: Self.isCapsLockRomanSwitchOn
             )
+            currentSourceID = sources.currentSourceID
+            selectableSourceIDs = sources.selectableSourceIDs
         } catch {
             message = error.localizedDescription
         }
@@ -62,11 +78,13 @@ final class Installer {
             let plan = InstallPlan(
                 registered: status.registered,
                 enabled: status.enabled,
-                selected: status.selected,
                 bundleInstalled: status.bundleInstalled,
                 bundleVersionMatches: status.bundleInstalled
                     && fileManager.contentsEqual(atPath: embeddedURL.path, andPath: installedURL.path)
             )
+            if currentSourceID != InputMethodIdentity.inputModeIdentifier, !currentSourceID.isEmpty {
+                UserDefaults.standard.set(currentSourceID, forKey: previousSourceKey)
+            }
             for step in plan.steps {
                 switch step {
                 case .copy:
@@ -74,28 +92,48 @@ final class Installer {
                     terminateRunningInputMethod()
                 case .register: try run(.register, installedURL.path)
                 case .enable: try run(.enable)
-                case .select: try run(.select)
                 }
             }
-            message = plan.steps.isEmpty ? "이미 설치되어 있습니다." : "설치했습니다."
+            refresh()
+            if let failure = status.failure {
+                message = failure
+            } else {
+                message = plan.steps.isEmpty
+                    ? "이미 설치되어 있습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
+                    : "설치했습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
+            }
         } catch {
             message = error.localizedDescription
+            refresh()
         }
-        refresh()
     }
 
     func remove() {
+        refresh()
+        var restoreFailure: String?
+        if currentSourceID == InputMethodIdentity.inputModeIdentifier,
+           let fallback = InstallPlan.sourceToRestore(
+               saved: UserDefaults.standard.string(forKey: previousSourceKey),
+               selectable: selectableSourceIDs
+           ) {
+            do {
+                try run(.select, fallback)
+            } catch {
+                restoreFailure = error.localizedDescription
+            }
+        }
         do {
             try run(.disable)
             terminateRunningInputMethod()
             if fileManager.fileExists(atPath: installedURL.path) {
                 try fileManager.removeItem(at: installedURL)
             }
-            message = "제거했습니다."
+            refresh()
+            message = restoreFailure.map { "제거했습니다. 다른 입력 소스로 돌리지는 못했습니다: \($0)" } ?? "제거했습니다."
         } catch {
             message = error.localizedDescription
+            refresh()
         }
-        refresh()
     }
 
     func openInputSourceSettings() {

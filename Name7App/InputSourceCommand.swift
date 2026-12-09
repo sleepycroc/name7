@@ -1,12 +1,17 @@
 import Carbon
 import Foundation
 import Name7Core
+import os
 
 /// One Text Input Sources call, run in a short-lived child process of this app
 /// (`name7 --input-source <command>`). A process that was running while our
 /// input source got registered keeps seeing the input method as disabled, and
 /// its `TISSelectInputSource` fails with `paramErr`; a process started
 /// afterwards sees the real state. So every TIS call gets a fresh process.
+///
+/// macOS 26 lists a user-level input method in the menu-bar input menu only
+/// after the user adds it in System Settings, and TIS reads the same before and
+/// after (enabled, even current), so `status` reports only what TIS can confirm.
 enum InputSourceCommand: String {
     case status
     case register
@@ -20,7 +25,8 @@ enum InputSourceCommand: String {
     struct Status: Codable {
         var registered: Bool
         var enabled: Bool
-        var selected: Bool
+        var currentSourceID: String
+        var selectableSourceIDs: [String]
     }
 
     static func runIfRequested(_ arguments: [String]) -> Int32? {
@@ -34,10 +40,14 @@ enum InputSourceCommand: String {
         switch self {
         case .status:
             let all = Self.ours(includeAllInstalled: true)
+            let currentSourceID = TISCopyCurrentKeyboardInputSource().flatMap { Self.identifier(of: $0.takeRetainedValue()) } ?? ""
             let status = Status(
                 registered: !all.isEmpty,
                 enabled: !all.isEmpty && all.allSatisfy(Self.isEnabled),
-                selected: Self.isInputModeSelected
+                currentSourceID: currentSourceID,
+                selectableSourceIDs: Self.selectableKeyboardSources()
+                    .compactMap(Self.identifier)
+                    .filter { !$0.hasPrefix(InputMethodIdentity.bundleIdentifier) }
             )
             guard let json = try? JSONEncoder().encode(status) else { return 1 }
             FileHandle.standardOutput.write(json)
@@ -49,21 +59,50 @@ enum InputSourceCommand: String {
             // The input method only stays enabled when its mode is enabled first.
             guard let mode = Self.inputMode() else { return Self.reportMissingSource() }
             let method = Self.ours(includeAllInstalled: true).filter { Self.identifier(of: $0) != InputMethodIdentity.inputModeIdentifier }
-            for source in [mode] + method where !Self.isEnabled(source) {
-                let result = TISEnableInputSource(source)
-                guard result == noErr else { return Self.report(result) }
+            let disabled = ([mode] + method).filter { !Self.isEnabled($0) }
+            guard !disabled.isEmpty else { return 0 }
+            return Self.afterChange(kTISNotifyEnabledKeyboardInputSourcesChanged) {
+                for source in disabled {
+                    let result = TISEnableInputSource(source)
+                    guard result == noErr else { return result }
+                }
+                return noErr
             }
-            return 0
         case .select:
-            guard let mode = Self.inputMode() else { return Self.reportMissingSource() }
-            return Self.report(TISSelectInputSource(mode))
+            guard let identifier = arguments.first else { return 1 }
+            guard let source = Self.source(identifier) else { return Self.reportMissingSource() }
+            if Self.identifier(of: TISCopyCurrentKeyboardInputSource().takeRetainedValue()) == identifier { return 0 }
+            return Self.afterChange(kTISNotifySelectedKeyboardInputSourceChanged) { TISSelectInputSource(source) }
         case .disable:
-            for source in Self.ours(includeAllInstalled: true) where Self.isEnabled(source) {
-                let result = TISDisableInputSource(source)
-                guard result == noErr else { return Self.report(result) }
+            let enabled = Self.ours(includeAllInstalled: true).filter(Self.isEnabled)
+            guard !enabled.isEmpty else { return 0 }
+            return Self.afterChange(kTISNotifyEnabledKeyboardInputSourcesChanged) {
+                for source in enabled {
+                    let result = TISDisableInputSource(source)
+                    guard result == noErr else { return result }
+                }
+                return noErr
             }
-            return 0
         }
+    }
+
+    /// Runs a TIS write and keeps this process alive until the system posts
+    /// `notification` (or two seconds pass). A process that exits right after a
+    /// select or disable call does not always leave the change in place.
+    private static func afterChange(_ notification: CFString, _ change: () -> OSStatus) -> Int32 {
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        let center = DistributedNotificationCenter.default()
+        let observer = center.addObserver(forName: Notification.Name(notification as String), object: nil, queue: nil) { _ in
+            changed.withLock { $0 = true }
+        }
+        defer { center.removeObserver(observer) }
+        let result = change()
+        guard result == noErr else { return report(result) }
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while !changed.withLock({ $0 }), Date() < deadline {
+            RunLoop.current.run(mode: .default, before: deadline)
+        }
+        return 0
     }
 
     private static func report(_ status: OSStatus) -> Int32 {
@@ -83,12 +122,20 @@ enum InputSourceCommand: String {
     }
 
     private static func inputMode() -> TISInputSource? {
-        ours(includeAllInstalled: true).first { identifier(of: $0) == InputMethodIdentity.inputModeIdentifier }
+        source(InputMethodIdentity.inputModeIdentifier)
     }
 
-    private static var isInputModeSelected: Bool {
-        guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return false }
-        return identifier(of: current) == InputMethodIdentity.inputModeIdentifier
+    private static func selectableKeyboardSources() -> [TISInputSource] {
+        let filter = [
+            kTISPropertyInputSourceCategory as String: kTISCategoryKeyboardInputSource as String,
+            kTISPropertyInputSourceIsSelectCapable as String: true,
+        ] as CFDictionary
+        return TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource] ?? []
+    }
+
+    private static func source(_ identifier: String) -> TISInputSource? {
+        let filter = [kTISPropertyInputSourceID as String: identifier] as CFDictionary
+        return (TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource])?.first
     }
 
     private static func identifier(of source: TISInputSource) -> String? {

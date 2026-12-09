@@ -23,6 +23,45 @@
   - `InputRuntime` (D, `Name7InputMethod/InputRuntime.swift`, `@MainActor`, `static let shared`): the single per-process owner of `state: SharedInputState`, `weak var activeController: Name7InputController?`, `func caretRect() -> NSRect?` (via the active client's `attributes(forCharacterIndex:lineHeightRectangle:)`), `func send(_ event: EngineEvent)` (routes to the active controller's engine and applies its output; with no active controller it applies the state-only effect, e.g. `.capsLockLongPress` still toggles `uppercaseLock` via `state`), and `let menu: NSMenu` returned by every controller's `menu()`. E uses only `state` + `caretRect()`; F uses only `send(.capsLockLongPress)` and appends its item to `menu`.
 - Installer (G) is independent of the engine: it only copies/registers the IME bundle built by A, with its decision logic in `InstallPlan`.
 
+## Installer and the input menu (#16)
+
+Every TIS call runs in a fresh child process (`name7 --input-source status|register|enable|select [id]|disable`), because a process that was running when the source got registered keeps a frozen view. The writing commands (`enable`, `select`, `disable`) wait for the matching TIS distributed notification (at most 2 s) before they exit, so the change outlives the process.
+
+Verified cause: macOS 26 lists a user-level input method (`~/Library/Input Methods`) in the menu-bar input menu only after the user adds it in System Settings. `TISRegisterInputSource`, `TISEnableInputSource` and `TISSelectInputSource` return `noErr`, TIS then reports the source as enabled and even current, and System Settings lists it under input sources, yet the input menu leaves it out and the selection falls back to another source. Other projects report the same: on macOS 26 enabling from code only leads to the Keyboard pane and the user has to add the source ([Keyman #16704](https://github.com/keymanapp/keyman/issues/16704)); the Allow sheet is drawn from a system-wide cache that only a root registration in `/Library/Input Methods` updates, so a user-level install gets no prompt although `TISEnableInputSource` succeeds ([obadh-macos](https://github.com/unmukto-org/obadh-macos)); see also the [TIS enable/disable notes](https://github.com/themrsung/keyboard-troubleshooting/blob/main/macos-input-method/tis-enable-disable/README.md). Verified fix on macOS 26.6 (computer use plus the user's click): 입력 소스 편집…, select name7 and remove it with −, then + > 한국어 > name7 > 추가; the input menu then lists ABC, name7, 두벌식 and name7 can be selected.
+
+No permission-free signal tells the two states apart. Snapshots on macOS 26.6, read without any permission:
+
+| Signal | Not in the input menu (after the installer enabled it) | Listed and selected (after the user added it) |
+|---|---|---|
+| TIS enabled: mode, method | true, true | true, true |
+| TIS `IsEnableCapable` / `IsSelectCapable` (mode) | 1 / 1 | 1 / 1 |
+| TIS current keyboard input source | `io.github.sleepycroc.inputmethod.name7.korean` | `io.github.sleepycroc.inputmethod.name7.korean` |
+| TIS enabled-source count for our bundle | 2 | 2 |
+| `com.apple.HIToolbox` `AppleEnabledInputSources` has name7 | no | no |
+| `com.apple.HIToolbox` `AppleSelectedInputSources` has name7 | yes | yes |
+| `com.apple.HIToolbox` `AppleInputSourceHistory` has name7 | yes | yes |
+| `com.apple.inputsources` `AppleEnabledThirdPartyInputSources` | name7 mode and method | name7 mode and method |
+| Private TIS `IsInvisible` / `IsFromSystem` | - | 0 / 0 |
+
+Adding name7 in System Settings rewrote only `com.apple.inputsources.plist` among the user preferences, with the same two entries; there is no ByHost copy. The only reliable reader is the input menu itself (the TextInputMenuAgent accessibility tree), which needs the Accessibility permission, and v1 requires no permission for installing or switching. So the installer claims only what TIS confirms: the bundle file, registration and enabled state (`InstallPlan.unconfirmedStep` names the first one missing). It no longer selects name7 and never says whether the input menu lists it. After 설치 the view always shows the steps above, worded "입력 메뉴에 name7이 보이지 않으면", ending with picking name7 in the input menu. 제거, when name7 is the current source, selects the source that was current at install time, or 두벌식, ABC or any other selectable source when that one is gone (`InstallPlan.sourceToRestore`); it then disables and deletes name7 even if that selection fails.
+
+Experiments on macOS 26.6 (ad-hoc signed Debug build, menu read through the TextInputMenuAgent AX tree and checked against a screenshot):
+
+| Experiment | TIS (fresh process) | name7 in `HIToolbox` `AppleEnabledInputSources` | Input menu | Approval sheet |
+|---|---|---|---|---|
+| Installer as before: register, enable, select each in a CLI child | enabled, selected | no | ABC, 두벌식 (checked) | none |
+| Register, enable, select in one LaunchServices-launched GUI process, alive 2 s | enabled, selected | no | unchanged | none (source was already enabled) |
+| Disable then enable in one GUI process | enabled | no | unchanged | yes, names the calling app |
+| Disable then enable in one LaunchServices-launched CLI process | enabled | no | unchanged | yes |
+| `TextInputMenuAgent` restarted (SIGTERM, launchd relaunches it) | enabled | no | unchanged | - |
+| Select flip-flop (select ours, then the previous source) from a GUI process | select returns 0, current unchanged | no | unchanged | - |
+| Disable from a short-lived CLI child | disabled right after, enabled again later | no | unchanged | pending sheet withdrawn |
+| An earlier revision of this PR, 설치 pressed three times (the register/enable skipping is unchanged since) | enabled, one source each (no duplicates) | no | unchanged | none for name7; that revision reported the menu state as a missing step, the current view shows 설치됨 / 등록됨 / 켜짐 with 설치했습니다 or 이미 설치되어 있습니다 and the add guide |
+| Disable then enable the method only, then the mode and method, from an app that had a sheet before | enabled | no | unchanged | none |
+| User removes name7 (−) and adds it again (+ > 한국어 > name7 > 추가) in 입력 소스 편집… | enabled, current | no (only `com.apple.inputsources.plist` was rewritten, same two entries) | ABC, name7, 두벌식; name7 selectable | - |
+
+No signing identity is installed on the test Mac, so a signed build was not compared.
+
 ## Caps Lock strategy (D, chosen in #6, tap edge fixed in #20)
 
 A Caps Lock key `flagsChanged` event (keyCode 57) is one `.capsLockTap` only when it is the press edge: `CapsLockEdge` (Name7Core) classifies it by `CGEventSource.keyState(.hidSystemState, key: 57)` at handling time (no permission prompt), whichever way the system lock went. After every keyCode-57 event the IME turns the system lock off with `IOHIDSetModifierLockState` (IOHIDSystem parameter connection, no permission prompt). The lock also gets turned off when the IME activates and whenever another `flagsChanged` event shows it on. macOS reports lock changes made through IOKit as `flagsChanged` with keyCode 255, so the reset never counts as a tap. Other `flagsChanged` events (Shift and the other modifiers) pass through untouched and never reach the engine.
