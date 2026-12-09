@@ -13,8 +13,25 @@ struct InstallerView: View {
             VStack(alignment: .leading, spacing: 6) {
                 statusRow("입력기 파일", installer.status.bundleInstalled, on: "설치됨", off: "없음")
                 statusRow("입력 소스 등록", installer.status.registered, on: "등록됨", off: "등록 안 됨")
-                statusRow("입력 소스 켜짐", installer.status.enabled, on: "켜짐", off: "꺼짐")
+                statusRow(
+                    "입력 메뉴에 표시", installer.status.listed, on: "표시됨",
+                    off: installer.status.awaitsApproval ? "macOS 허용 필요" : "꺼짐"
+                )
                 statusRow("현재 입력 소스", installer.status.selected, on: "name7 선택됨", off: "다른 입력 소스")
+            }
+
+            if installer.status.awaitsApproval {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("macOS는 사용자가 허용한 입력기만 입력 메뉴에 보여 줍니다. 키보드 설정에 뜬 'name7을(를) 활성화하도록 허용하겠습니까?'에서 허용을 누르면 name7을 선택합니다.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("키보드 설정 열기") { installer.openInputSourceSettings() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    Label("macOS의 허용이 필요합니다", systemImage: "hand.raised.fill")
+                        .foregroundStyle(.orange)
+                }
             }
 
             if installer.status.capsLockRomanSwitchOn {

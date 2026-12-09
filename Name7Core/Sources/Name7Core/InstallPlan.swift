@@ -2,6 +2,10 @@
 /// "설치" any number of times never registers or enables the input source twice
 /// (repeated `TISRegisterInputSource` / `TISEnableInputSource` calls pile up
 /// duplicate entries in the input-source list on macOS 26).
+///
+/// `enabled` means the input menu lists the source. On macOS 26 that needs the
+/// user's approval in System Settings, so a source that TIS reports as enabled
+/// but that was never approved still counts as not enabled.
 public struct InstallPlan: Equatable, Sendable {
     public enum Step: Equatable, Sendable {
         case copy

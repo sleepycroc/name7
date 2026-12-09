@@ -6,8 +6,22 @@ struct InstallStatus: Equatable {
     var bundleInstalled = false
     var registered = false
     var enabled = false
+    var listed = false
     var selected = false
     var capsLockRomanSwitchOn = false
+
+    /// Enabled in TIS but left out of the input menu until the user allows it.
+    var awaitsApproval: Bool { enabled && !listed }
+
+    /// The first install step that a fresh read does not confirm.
+    var failure: String? {
+        if !bundleInstalled { return "입력기 파일을 복사하지 못했습니다." }
+        if !registered { return "입력 소스 등록이 확인되지 않습니다." }
+        if awaitsApproval { return "macOS의 허용을 기다리는 중입니다. 시스템 설정에 뜬 'name7을(를) 활성화하도록 허용하겠습니까?'에서 허용을 누르세요." }
+        if !listed { return "입력 소스를 켜지 못했습니다." }
+        if !selected { return "name7을 선택하지 못했습니다. 입력 메뉴에서 name7을 고르세요." }
+        return nil
+    }
 }
 
 enum InstallError: LocalizedError {
@@ -29,11 +43,14 @@ enum InstallError: LocalizedError {
 final class Installer {
     private(set) var status = InstallStatus()
     private(set) var message: String?
+    private var currentSourceID = ""
+    private var waitingForApproval = false
 
     private let fileManager = FileManager.default
     private let installedURL = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Input Methods/Name7InputMethod.app", directoryHint: .isDirectory)
     private let embeddedURL = Bundle.main.url(forResource: "Name7InputMethod", withExtension: "app")
+    private let previousSourceKey = "previousInputSourceID"
 
     init() {
         refresh()
@@ -47,11 +64,18 @@ final class Installer {
                 bundleInstalled: fileManager.fileExists(atPath: installedURL.path),
                 registered: sources.registered,
                 enabled: sources.enabled,
-                selected: sources.selected,
+                listed: sources.listed,
+                // A selection macOS has not listed falls back to another source.
+                selected: sources.selected && sources.listed,
                 capsLockRomanSwitchOn: Self.isCapsLockRomanSwitchOn
             )
+            currentSourceID = sources.currentSourceID
         } catch {
             message = error.localizedDescription
+        }
+        if waitingForApproval, status.listed {
+            waitingForApproval = false
+            finishInstall()
         }
     }
 
@@ -61,7 +85,7 @@ final class Installer {
             guard let embeddedURL else { throw InstallError.embeddedBundleMissing }
             let plan = InstallPlan(
                 registered: status.registered,
-                enabled: status.enabled,
+                enabled: status.listed,
                 selected: status.selected,
                 bundleInstalled: status.bundleInstalled,
                 bundleVersionMatches: status.bundleInstalled
@@ -73,29 +97,66 @@ final class Installer {
                     try copyBundle(from: embeddedURL)
                     terminateRunningInputMethod()
                 case .register: try run(.register, installedURL.path)
-                case .enable: try run(.enable)
-                case .select: try run(.select)
+                case .enable:
+                    try run(.enable)
+                    refresh()
+                    if !status.listed {
+                        if status.awaitsApproval {
+                            waitingForApproval = true
+                            openInputSourceSettings()
+                        }
+                        message = status.failure
+                        return
+                    }
+                case .select: break
                 }
             }
-            message = plan.steps.isEmpty ? "이미 설치되어 있습니다." : "설치했습니다."
+            if plan.steps.isEmpty {
+                message = "이미 설치되어 있습니다."
+                return
+            }
+            finishInstall()
         } catch {
             message = error.localizedDescription
+            refresh()
         }
-        refresh()
+    }
+
+    /// Selects name7 once macOS lists it, then reports what a fresh read shows.
+    private func finishInstall() {
+        do {
+            if !status.selected {
+                if currentSourceID != InputMethodIdentity.inputModeIdentifier, !currentSourceID.isEmpty {
+                    UserDefaults.standard.set(currentSourceID, forKey: previousSourceKey)
+                }
+                try run(.select)
+            }
+            refresh()
+            message = status.failure ?? "설치했습니다."
+        } catch {
+            message = error.localizedDescription
+            refresh()
+        }
     }
 
     func remove() {
+        waitingForApproval = false
         do {
+            if currentSourceID == InputMethodIdentity.inputModeIdentifier,
+               let previous = UserDefaults.standard.string(forKey: previousSourceKey) {
+                try run(.select, previous)
+            }
             try run(.disable)
             terminateRunningInputMethod()
             if fileManager.fileExists(atPath: installedURL.path) {
                 try fileManager.removeItem(at: installedURL)
             }
-            message = "제거했습니다."
+            refresh()
+            message = status.listed || status.selected ? "제거했지만 입력 메뉴에 name7이 남아 있습니다." : "제거했습니다."
         } catch {
             message = error.localizedDescription
+            refresh()
         }
-        refresh()
     }
 
     func openInputSourceSettings() {
