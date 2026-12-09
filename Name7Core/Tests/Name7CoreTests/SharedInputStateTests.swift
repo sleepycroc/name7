@@ -2,15 +2,22 @@ import Foundation
 import Testing
 @testable import Name7Core
 
-final class TestDefaults {
-    let name = "name7.tests.\(UUID().uuidString)"
-    let defaults: UserDefaults
+/// Holds the values in memory: a real suite leaves a plist in ~/Library/Preferences even after
+/// `removePersistentDomain`. Overrides only the accessors `SharedInputState` uses.
+final class MemoryDefaults: UserDefaults, @unchecked Sendable {
+    private var values: [String: Any] = [:]
 
     init() {
-        defaults = UserDefaults(suiteName: name)!
+        super.init(suiteName: nil)!
     }
 
-    deinit { defaults.removePersistentDomain(forName: name) }
+    override func string(forKey defaultName: String) -> String? {
+        values[defaultName] as? String
+    }
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        values[defaultName] = value
+    }
 }
 
 private final class ChangeLog {
@@ -22,35 +29,33 @@ private final class ChangeLog {
     }
 }
 
-@Test func aFreshSuiteStartsInKoreanWithoutUppercaseLock() {
-    let suite = TestDefaults()
-    let state = SharedInputState(defaults: suite.defaults)
+@Test func aFreshStoreStartsInKoreanWithoutUppercaseLock() {
+    let state = SharedInputState(defaults: MemoryDefaults())
     #expect(state.mode == .korean)
     #expect(!state.uppercaseLock)
 }
 
 @Test func addingAnObserverDeliversTheRestoredState() {
-    let suite = TestDefaults()
-    suite.defaults.set("english", forKey: SharedInputState.modeKey)
-    let log = ChangeLog(SharedInputState(defaults: suite.defaults))
+    let defaults = MemoryDefaults()
+    defaults.set("english", forKey: SharedInputState.modeKey)
+    let log = ChangeLog(SharedInputState(defaults: defaults))
     #expect(log.changes == [StateChange(mode: .english, uppercaseLock: false, reason: .restored)])
 }
 
-@Test func aNewStateOnTheSameSuiteRestoresTheLastMode() {
-    let suite = TestDefaults()
-    var engine = KeyEngine(state: SharedInputState(defaults: suite.defaults))
+@Test func aNewStateOnTheSameStoreRestoresTheLastMode() {
+    let defaults = MemoryDefaults()
+    var engine = KeyEngine(state: SharedInputState(defaults: defaults))
     _ = engine.handle(.capsLockTap)
     #expect(engine.state.mode == .english)
 
-    let restored = SharedInputState(defaults: suite.defaults)
+    let restored = SharedInputState(defaults: defaults)
     #expect(restored.mode == .english)
     _ = engine.handle(.capsLockTap)
-    #expect(SharedInputState(defaults: suite.defaults).mode == .korean)
+    #expect(SharedInputState(defaults: defaults).mode == .korean)
 }
 
 @Test func aCancelledOrReleasedTokenStopsNotifications() {
-    let suite = TestDefaults()
-    let state = SharedInputState(defaults: suite.defaults)
+    let state = SharedInputState(defaults: MemoryDefaults())
     var engine = KeyEngine(state: state)
     var cancelledCount = 0
     var releasedCount = 0

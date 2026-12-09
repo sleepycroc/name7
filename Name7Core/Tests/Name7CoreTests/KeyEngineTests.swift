@@ -25,13 +25,13 @@ private func letter(_ character: Character, _ modifiers: KeyModifiers = []) -> E
 }
 
 private struct Fixture {
-    let suite = TestDefaults()
+    let defaults = MemoryDefaults()
     var engine: KeyEngine
     var state: SharedInputState { engine.state }
 
     init(mode: InputMode = .korean) {
-        suite.defaults.set(mode.rawValue, forKey: SharedInputState.modeKey)
-        engine = KeyEngine(state: SharedInputState(defaults: suite.defaults))
+        defaults.set(mode.rawValue, forKey: SharedInputState.modeKey)
+        engine = KeyEngine(state: SharedInputState(defaults: defaults))
     }
 
     /// Types QWERTY letters (uppercase = Shift) and returns every output.
@@ -75,7 +75,7 @@ private struct Fixture {
     #expect(fixture.engine.handle(.capsLockLongPress) == EngineOutput())
     #expect(fixture.state.mode == .korean)
     #expect(fixture.state.uppercaseLock)
-    #expect(SharedInputState(defaults: fixture.suite.defaults).mode == .korean)
+    #expect(SharedInputState(defaults: fixture.defaults).mode == .korean)
 
     _ = fixture.engine.handle(.capsLockTap)
     _ = fixture.engine.handle(.capsLockLongPress)
