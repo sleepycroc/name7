@@ -9,11 +9,10 @@ import os
 /// its `TISSelectInputSource` fails with `paramErr`; a process started
 /// afterwards sees the real state. So every TIS call gets a fresh process.
 ///
-/// macOS 26 lists a third-party input source in the menu-bar input menu only
-/// after the user allows it in System Settings ("'name7'이(가) name7을(를)
-/// 활성화하도록 허용하겠습니까?"). Until then TIS still reports the source as
-/// enabled and even selected, so `status` reads the list the input menu is
-/// drawn from (`AppleEnabledInputSources` in `com.apple.HIToolbox`) as well.
+/// macOS 26 lists a user-level input method in the menu-bar input menu only
+/// after the user adds it in System Settings. Until then TIS still reports the
+/// source as enabled and even selected, so `status` reads the list the input
+/// menu is drawn from (`AppleEnabledInputSources` in `com.apple.HIToolbox`) as well.
 enum InputSourceCommand: String {
     case status
     case register
@@ -28,7 +27,7 @@ enum InputSourceCommand: String {
         var registered: Bool
         var enabled: Bool
         /// Shown in the input menu: macOS keeps the input method and its mode in
-        /// the enabled list, which happens only once the user allowed it.
+        /// the enabled list, which happens only once the user added it.
         var listed: Bool
         var selected: Bool
         var currentSourceID: String

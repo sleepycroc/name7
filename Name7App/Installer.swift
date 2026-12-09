@@ -10,15 +10,15 @@ struct InstallStatus: Equatable {
     var selected = false
     var capsLockRomanSwitchOn = false
 
-    /// Enabled in TIS but left out of the input menu until the user allows it.
-    var awaitsApproval: Bool { enabled && !listed }
+    /// macOS 26 lists a user-level input method in the input menu only after the
+    /// user adds it in System Settings; enabling it from code is not enough.
+    var needsManualAdd: Bool { bundleInstalled && registered && !listed }
 
     /// The first install step that a fresh read does not confirm.
     var failure: String? {
         if !bundleInstalled { return "입력기 파일을 복사하지 못했습니다." }
         if !registered { return "입력 소스 등록이 확인되지 않습니다." }
-        if awaitsApproval { return "macOS의 허용을 기다리는 중입니다. 시스템 설정에 뜬 'name7을(를) 활성화하도록 허용하겠습니까?'에서 허용을 누르세요." }
-        if !listed { return "입력 소스를 켜지 못했습니다." }
+        if !listed { return "입력 메뉴에 name7을 직접 추가해야 합니다. 위의 순서대로 추가하면 바로 name7을 선택합니다." }
         if !selected { return "name7을 선택하지 못했습니다. 입력 메뉴에서 name7을 고르세요." }
         return nil
     }
@@ -44,7 +44,7 @@ final class Installer {
     private(set) var status = InstallStatus()
     private(set) var message: String?
     private var currentSourceID = ""
-    private var waitingForApproval = false
+    private var waitingForMenuListing = false
 
     private let fileManager = FileManager.default
     private let installedURL = FileManager.default.homeDirectoryForCurrentUser
@@ -73,8 +73,10 @@ final class Installer {
         } catch {
             message = error.localizedDescription
         }
-        if waitingForApproval, status.listed {
-            waitingForApproval = false
+        if status.needsManualAdd {
+            waitingForMenuListing = true
+        } else if waitingForMenuListing, status.listed {
+            waitingForMenuListing = false
             finishInstall()
         }
     }
@@ -101,10 +103,6 @@ final class Installer {
                     try run(.enable)
                     refresh()
                     if !status.listed {
-                        if status.awaitsApproval {
-                            waitingForApproval = true
-                            openInputSourceSettings()
-                        }
                         message = status.failure
                         return
                     }
@@ -140,7 +138,7 @@ final class Installer {
     }
 
     func remove() {
-        waitingForApproval = false
+        waitingForMenuListing = false
         do {
             if currentSourceID == InputMethodIdentity.inputModeIdentifier,
                let previous = UserDefaults.standard.string(forKey: previousSourceKey) {
