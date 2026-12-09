@@ -13,33 +13,28 @@ struct InstallerView: View {
             VStack(alignment: .leading, spacing: 6) {
                 statusRow("입력기 파일", installer.status.bundleInstalled, on: "설치됨", off: "없음")
                 statusRow("입력 소스 등록", installer.status.registered, on: "등록됨", off: "등록 안 됨")
-                statusRow(
-                    "입력 메뉴에 표시", installer.status.listed, on: "표시됨",
-                    off: installer.status.needsManualAdd ? "직접 추가 필요" : "없음"
-                )
-                statusRow("현재 입력 소스", installer.status.selected, on: "name7 선택됨", off: "다른 입력 소스")
+                statusRow("입력 소스 켜짐", installer.status.enabled, on: "켜짐", off: "꺼짐")
             }
 
-            if installer.status.needsManualAdd {
+            if installer.status.showsMenuGuide {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("macOS는 사용자가 시스템 설정에서 직접 추가한 입력기만 입력 메뉴에 보여 줍니다.")
+                        Text("메뉴 막대의 입력 메뉴에서 name7을 고르면 바로 쓸 수 있습니다. macOS는 시스템 설정에서 직접 추가한 입력기만 입력 메뉴에 보여 줍니다.")
                             .fixedSize(horizontal: false, vertical: true)
+                        Text("입력 메뉴에 name7이 보이지 않으면:")
                         Text("""
                         1. 아래 키보드 설정 열기를 누릅니다.
                         2. 텍스트 입력의 입력 소스 옆 편집…을 누릅니다.
-                        3. 목록에 name7이 있으면 name7을 고르고 −를 눌러 뺍니다.
+                        3. 목록에 name7이 있는데 입력 메뉴에는 없으면 name7을 고르고 −를 눌러 뺍니다.
                         4. 왼쪽 아래 +를 누르고 한국어에서 name7을 고른 뒤 추가를 누릅니다.
+                        5. 메뉴 막대의 입력 메뉴에서 name7을 고릅니다.
                         """)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("추가하면 이 앱이 name7을 바로 선택합니다.")
-                            .foregroundStyle(.secondary)
                         Button("키보드 설정 열기") { installer.openInputSourceSettings() }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } label: {
-                    Label("입력 메뉴에 name7을 추가해 주세요", systemImage: "plus.circle.fill")
-                        .foregroundStyle(.orange)
+                    Label("입력 메뉴에서 name7 고르기", systemImage: "keyboard")
                 }
             }
 

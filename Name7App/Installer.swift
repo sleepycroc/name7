@@ -6,21 +6,19 @@ struct InstallStatus: Equatable {
     var bundleInstalled = false
     var registered = false
     var enabled = false
-    var listed = false
-    var selected = false
     var capsLockRomanSwitchOn = false
 
-    /// macOS 26 lists a user-level input method in the input menu only after the
-    /// user adds it in System Settings; enabling it from code is not enough.
-    var needsManualAdd: Bool { bundleInstalled && registered && !listed }
+    /// Whether the input menu lists name7 cannot be read without a permission,
+    /// so once it is installed the view always shows how to add and pick it.
+    var showsMenuGuide: Bool { bundleInstalled && registered }
 
-    /// The first install step that a fresh read does not confirm.
     var failure: String? {
-        if !bundleInstalled { return "입력기 파일을 복사하지 못했습니다." }
-        if !registered { return "입력 소스 등록이 확인되지 않습니다." }
-        if !listed { return "입력 메뉴에 name7을 직접 추가해야 합니다. 위의 순서대로 추가하면 바로 name7을 선택합니다." }
-        if !selected { return "name7을 선택하지 못했습니다. 입력 메뉴에서 name7을 고르세요." }
-        return nil
+        switch InstallPlan.unconfirmedStep(bundleInstalled: bundleInstalled, registered: registered, enabled: enabled) {
+        case .copy: "입력기 파일을 복사하지 못했습니다."
+        case .register: "입력 소스 등록이 확인되지 않습니다."
+        case .enable: "입력 소스를 켜지 못했습니다."
+        case nil: nil
+        }
     }
 }
 
@@ -44,7 +42,6 @@ final class Installer {
     private(set) var status = InstallStatus()
     private(set) var message: String?
     private var currentSourceID = ""
-    private var waitingForMenuListing = false
 
     private let fileManager = FileManager.default
     private let installedURL = FileManager.default.homeDirectoryForCurrentUser
@@ -64,20 +61,11 @@ final class Installer {
                 bundleInstalled: fileManager.fileExists(atPath: installedURL.path),
                 registered: sources.registered,
                 enabled: sources.enabled,
-                listed: sources.listed,
-                // A selection macOS has not listed falls back to another source.
-                selected: sources.selected && sources.listed,
                 capsLockRomanSwitchOn: Self.isCapsLockRomanSwitchOn
             )
             currentSourceID = sources.currentSourceID
         } catch {
             message = error.localizedDescription
-        }
-        if status.needsManualAdd {
-            waitingForMenuListing = true
-        } else if waitingForMenuListing, status.listed {
-            waitingForMenuListing = false
-            finishInstall()
         }
     }
 
@@ -87,50 +75,31 @@ final class Installer {
             guard let embeddedURL else { throw InstallError.embeddedBundleMissing }
             let plan = InstallPlan(
                 registered: status.registered,
-                enabled: status.listed,
-                selected: status.selected,
+                enabled: status.enabled,
                 bundleInstalled: status.bundleInstalled,
                 bundleVersionMatches: status.bundleInstalled
                     && fileManager.contentsEqual(atPath: embeddedURL.path, andPath: installedURL.path)
             )
+            if currentSourceID != InputMethodIdentity.inputModeIdentifier, !currentSourceID.isEmpty {
+                UserDefaults.standard.set(currentSourceID, forKey: previousSourceKey)
+            }
             for step in plan.steps {
                 switch step {
                 case .copy:
                     try copyBundle(from: embeddedURL)
                     terminateRunningInputMethod()
                 case .register: try run(.register, installedURL.path)
-                case .enable:
-                    try run(.enable)
-                    refresh()
-                    if !status.listed {
-                        message = status.failure
-                        return
-                    }
-                case .select: break
+                case .enable: try run(.enable)
                 }
             }
-            if plan.steps.isEmpty {
-                message = "이미 설치되어 있습니다."
-                return
-            }
-            finishInstall()
-        } catch {
-            message = error.localizedDescription
             refresh()
-        }
-    }
-
-    /// Selects name7 once macOS lists it, then reports what a fresh read shows.
-    private func finishInstall() {
-        do {
-            if !status.selected {
-                if currentSourceID != InputMethodIdentity.inputModeIdentifier, !currentSourceID.isEmpty {
-                    UserDefaults.standard.set(currentSourceID, forKey: previousSourceKey)
-                }
-                try run(.select)
+            if let failure = status.failure {
+                message = failure
+            } else {
+                message = plan.steps.isEmpty
+                    ? "이미 설치되어 있습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
+                    : "설치했습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
             }
-            refresh()
-            message = status.failure ?? "설치했습니다."
         } catch {
             message = error.localizedDescription
             refresh()
@@ -138,7 +107,6 @@ final class Installer {
     }
 
     func remove() {
-        waitingForMenuListing = false
         do {
             if currentSourceID == InputMethodIdentity.inputModeIdentifier,
                let previous = UserDefaults.standard.string(forKey: previousSourceKey) {
@@ -150,7 +118,7 @@ final class Installer {
                 try fileManager.removeItem(at: installedURL)
             }
             refresh()
-            message = status.listed || status.selected ? "제거했지만 입력 메뉴에 name7이 남아 있습니다." : "제거했습니다."
+            message = "제거했습니다."
         } catch {
             message = error.localizedDescription
             refresh()

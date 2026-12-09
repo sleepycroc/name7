@@ -5,9 +5,8 @@ struct InstallPlanTests {
     struct SourceCase: Sendable, CustomTestStringConvertible {
         let registered: Bool
         let enabled: Bool
-        let selected: Bool
         let expected: [InstallPlan.Step]
-        var testDescription: String { "registered=\(registered) enabled=\(enabled) selected=\(selected)" }
+        var testDescription: String { "registered=\(registered) enabled=\(enabled)" }
     }
 
     struct BundleCase: Sendable, CustomTestStringConvertible {
@@ -17,15 +16,19 @@ struct InstallPlanTests {
         var testDescription: String { "installed=\(installed) versionMatches=\(versionMatches)" }
     }
 
+    struct CheckCase: Sendable, CustomTestStringConvertible {
+        let bundleInstalled: Bool
+        let registered: Bool
+        let enabled: Bool
+        let expected: InstallPlan.Step?
+        var testDescription: String { "installed=\(bundleInstalled) registered=\(registered) enabled=\(enabled)" }
+    }
+
     static let sourceCases: [SourceCase] = [
-        SourceCase(registered: false, enabled: false, selected: false, expected: [.register, .enable, .select]),
-        SourceCase(registered: false, enabled: false, selected: true, expected: [.register, .enable, .select]),
-        SourceCase(registered: false, enabled: true, selected: false, expected: [.register, .enable, .select]),
-        SourceCase(registered: false, enabled: true, selected: true, expected: [.register, .enable, .select]),
-        SourceCase(registered: true, enabled: false, selected: false, expected: [.enable, .select]),
-        SourceCase(registered: true, enabled: false, selected: true, expected: [.enable, .select]),
-        SourceCase(registered: true, enabled: true, selected: false, expected: [.select]),
-        SourceCase(registered: true, enabled: true, selected: true, expected: []),
+        SourceCase(registered: false, enabled: false, expected: [.register, .enable]),
+        SourceCase(registered: false, enabled: true, expected: [.register, .enable]),
+        SourceCase(registered: true, enabled: false, expected: [.enable]),
+        SourceCase(registered: true, enabled: true, expected: []),
     ]
 
     static let bundleCases: [BundleCase] = [
@@ -35,15 +38,33 @@ struct InstallPlanTests {
         BundleCase(installed: true, versionMatches: true, expected: []),
     ]
 
+    static let checkCases: [CheckCase] = [
+        CheckCase(bundleInstalled: false, registered: false, enabled: false, expected: .copy),
+        CheckCase(bundleInstalled: false, registered: true, enabled: true, expected: .copy),
+        CheckCase(bundleInstalled: true, registered: false, enabled: false, expected: .register),
+        CheckCase(bundleInstalled: true, registered: false, enabled: true, expected: .register),
+        CheckCase(bundleInstalled: true, registered: true, enabled: false, expected: .enable),
+        CheckCase(bundleInstalled: true, registered: true, enabled: true, expected: nil),
+    ]
+
     @Test(arguments: sourceCases, bundleCases)
     func stepsRunOnlyWhenNeededInOrder(source: SourceCase, bundle: BundleCase) {
         let plan = InstallPlan(
             registered: source.registered,
             enabled: source.enabled,
-            selected: source.selected,
             bundleInstalled: bundle.installed,
             bundleVersionMatches: bundle.versionMatches
         )
         #expect(plan.steps == bundle.expected + source.expected)
+    }
+
+    @Test(arguments: checkCases)
+    func firstUnconfirmedStepIsReported(check: CheckCase) {
+        let step = InstallPlan.unconfirmedStep(
+            bundleInstalled: check.bundleInstalled,
+            registered: check.registered,
+            enabled: check.enabled
+        )
+        #expect(step == check.expected)
     }
 }

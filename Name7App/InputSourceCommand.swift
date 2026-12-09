@@ -10,9 +10,8 @@ import os
 /// afterwards sees the real state. So every TIS call gets a fresh process.
 ///
 /// macOS 26 lists a user-level input method in the menu-bar input menu only
-/// after the user adds it in System Settings. Until then TIS still reports the
-/// source as enabled and even selected, so `status` reads the list the input
-/// menu is drawn from (`AppleEnabledInputSources` in `com.apple.HIToolbox`) as well.
+/// after the user adds it in System Settings, and TIS reads the same before and
+/// after (enabled, even current), so `status` reports only what TIS can confirm.
 enum InputSourceCommand: String {
     case status
     case register
@@ -26,10 +25,6 @@ enum InputSourceCommand: String {
     struct Status: Codable {
         var registered: Bool
         var enabled: Bool
-        /// Shown in the input menu: macOS keeps the input method and its mode in
-        /// the enabled list, which happens only once the user added it.
-        var listed: Bool
-        var selected: Bool
         var currentSourceID: String
     }
 
@@ -48,8 +43,6 @@ enum InputSourceCommand: String {
             let status = Status(
                 registered: !all.isEmpty,
                 enabled: !all.isEmpty && all.allSatisfy(Self.isEnabled),
-                listed: Self.isListedInInputMenu,
-                selected: currentSourceID == InputMethodIdentity.inputModeIdentifier,
                 currentSourceID: currentSourceID
             )
             guard let json = try? JSONEncoder().encode(status) else { return 1 }
@@ -72,7 +65,7 @@ enum InputSourceCommand: String {
                 return noErr
             }
         case .select:
-            let identifier = arguments.first ?? InputMethodIdentity.inputModeIdentifier
+            guard let identifier = arguments.first else { return 1 }
             guard let source = Self.source(identifier) else { return Self.reportMissingSource() }
             if Self.identifier(of: TISCopyCurrentKeyboardInputSource().takeRetainedValue()) == identifier { return 0 }
             return Self.afterChange(kTISNotifySelectedKeyboardInputSourceChanged) { TISSelectInputSource(source) }
@@ -131,15 +124,6 @@ enum InputSourceCommand: String {
     private static func source(_ identifier: String) -> TISInputSource? {
         let filter = [kTISPropertyInputSourceID as String: identifier] as CFDictionary
         return (TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource])?.first
-    }
-
-    private static var isListedInInputMenu: Bool {
-        let domain = "com.apple.HIToolbox" as CFString
-        CFPreferencesAppSynchronize(domain)
-        let entries = CFPreferencesCopyAppValue("AppleEnabledInputSources" as CFString, domain) as? [[String: Any]] ?? []
-        let ours = entries.filter { $0["Bundle ID"] as? String == InputMethodIdentity.bundleIdentifier }
-        return ours.contains { $0["InputSourceKind"] as? String == "Keyboard Input Method" }
-            && ours.contains { $0["Input Mode"] as? String == InputMethodIdentity.inputModeIdentifier }
     }
 
     private static func identifier(of source: TISInputSource) -> String? {
