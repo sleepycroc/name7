@@ -10,8 +10,6 @@ import Name7Core
 @MainActor
 @objc(Name7InputController)
 final class Name7InputController: IMKInputController, @unchecked Sendable {
-    private static let capsLockKeyCode: UInt16 = 57
-
     private lazy var engine = KeyEngine(state: InputRuntime.shared.state)
     private var hasMarkedText = false
     private var isApplying = false
@@ -77,9 +75,11 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
         switch type {
         case .keyDown:
             return apply(.key(keyCode: keyCode, characters: characters, modifiers: KeyModifiers(flags)), to: client)
-        case .flagsChanged where keyCode == Self.capsLockKeyCode:
-            InputRuntime.shared.capsLockKeyChanged(lockOn: flags.contains(.capsLock))
-            apply(.capsLockTap, to: client)
+        case .flagsChanged where keyCode == CapsLockEdge.capsLockKeyCode:
+            let edge = InputRuntime.shared.capsLockKeyChanged(lockOn: flags.contains(.capsLock))
+            if edge == .press {
+                apply(.capsLockTap, to: client)
+            }
             return true
         case .leftMouseDown:
             apply(.commit, to: client)

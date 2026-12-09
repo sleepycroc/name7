@@ -62,11 +62,13 @@ Experiments on macOS 26.6 (ad-hoc signed Debug build, menu read through the Text
 
 No signing identity is installed on the test Mac, so a signed build was not compared.
 
-## Caps Lock strategy (D, chosen in #6)
+## Caps Lock strategy (D, chosen in #6, tap edge fixed in #20)
 
-Every Caps Lock key `flagsChanged` event (keyCode 57) is one `.capsLockTap`, whichever way the system lock went, and the IME then turns the system lock off with `IOHIDSetModifierLockState` (IOHIDSystem parameter connection, no permission prompt). The lock also gets turned off when the IME activates and whenever another `flagsChanged` event shows it on. macOS reports lock changes made through IOKit as `flagsChanged` with keyCode 255, so the reset never counts as a tap. Other `flagsChanged` events (Shift and the other modifiers) pass through untouched and never reach the engine.
+A Caps Lock key `flagsChanged` event (keyCode 57) is one `.capsLockTap` only when it is the press edge: `CapsLockEdge` (Name7Core) classifies it by `CGEventSource.keyState(.hidSystemState, key: 57)` at handling time (no permission prompt), whichever way the system lock went. After every keyCode-57 event the IME turns the system lock off with `IOHIDSetModifierLockState` (IOHIDSystem parameter connection, no permission prompt). The lock also gets turned off when the IME activates and whenever another `flagsChanged` event shows it on. macOS reports lock changes made through IOKit as `flagsChanged` with keyCode 255, so the reset never counts as a tap. Other `flagsChanged` events (Shift and the other modifiers) pass through untouched and never reach the engine.
 
-Measured on macOS 26.6 in TextEdit. Each tap was emulated the way the keyboard driver does it: a keyCode-57 `flagsChanged` event carrying the toggled lock state, then the HID lock set to that state. Each row is a burst of 20 taps, counted from the `capslock` os_log category:
+Why the press edge (#20): on macOS 26.6 a physical tap often arrives as two keyCode-57 events 90-110 ms apart, `lock=true` on the press and `lock=false` around the release (user's log: 04:59:19.094 / 19.180, 30.477 / 30.579, 31.261 / 31.372, 31.992 / 32.098); other taps arrive as one event. Counting every event, as #6 did, toggled twice on those taps and left the mode unchanged. The lock flag cannot tell the edges apart, because a fast press that lands before the previous reset reports `lock=false` too, so only the physical key state decides. The `capslock` log line records `lock=`, `down=` and `tap`/`ignored` for every keyCode-57 event.
+
+Measured in #6 on macOS 26.6 in TextEdit (before the #20 press-edge rule). Each tap was emulated the way the keyboard driver does it: a keyCode-57 `flagsChanged` event carrying the toggled lock state, then the HID lock set to that state. Each row is a burst of 20 taps, counted from the `capslock` os_log category:
 
 | Strategy | Tap interval | Taps handled / mode toggles | System lock after the burst | Lock reset after a tap (median / max) |
 |---|---|---|---|---|
