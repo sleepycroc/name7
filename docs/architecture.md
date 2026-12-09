@@ -47,7 +47,7 @@ Adding name7 in System Settings rewrote only `com.apple.inputsources.plist` amon
 
 Experiments on macOS 26.6 (ad-hoc signed Debug build, menu read through the TextInputMenuAgent AX tree and checked against a screenshot):
 
-| Experiment | TIS (fresh process) | Listed in `AppleEnabledInputSources` | Input menu | Approval sheet |
+| Experiment | TIS (fresh process) | name7 in `HIToolbox` `AppleEnabledInputSources` | Input menu | Approval sheet |
 |---|---|---|---|---|
 | Installer as before: register, enable, select each in a CLI child | enabled, selected | no | ABC, 두벌식 (checked) | none |
 | Register, enable, select in one LaunchServices-launched GUI process, alive 2 s | enabled, selected | no | unchanged | none (source was already enabled) |
@@ -56,9 +56,9 @@ Experiments on macOS 26.6 (ad-hoc signed Debug build, menu read through the Text
 | `TextInputMenuAgent` restarted (SIGTERM, launchd relaunches it) | enabled | no | unchanged | - |
 | Select flip-flop (select ours, then the previous source) from a GUI process | select returns 0, current unchanged | no | unchanged | - |
 | Disable from a short-lived CLI child | disabled right after, enabled again later | no | unchanged | pending sheet withdrawn |
-| New installer, 설치 pressed three times | enabled, one source each (no duplicates) | no | unchanged | none for name7; view showed the missing step instead of 설치했습니다 |
+| An earlier revision of this PR, 설치 pressed three times (the register/enable skipping is unchanged since) | enabled, one source each (no duplicates) | no | unchanged | none for name7; that revision reported the menu state as a missing step, the current view shows 설치됨 / 등록됨 / 켜짐 with 설치했습니다 or 이미 설치되어 있습니다 and the add guide |
 | Disable then enable the method only, then the mode and method, from an app that had a sheet before | enabled | no | unchanged | none |
-| User removes name7 (−) and adds it again (+ > 한국어 > name7 > 추가) in 입력 소스 편집… | enabled | yes | ABC, name7, 두벌식; name7 selectable | - |
+| User removes name7 (−) and adds it again (+ > 한국어 > name7 > 추가) in 입력 소스 편집… | enabled, current | no (only `com.apple.inputsources.plist` was rewritten, same two entries) | ABC, name7, 두벌식; name7 selectable | - |
 
 No signing identity is installed on the test Mac, so a signed build was not compared.
 
