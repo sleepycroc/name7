@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import Name7Core
 
 /// The single per-process owner of the shared input state, the active controller and the input menu.
@@ -46,12 +47,16 @@ final class InputRuntime {
         return rect == .zero ? nil : rect
     }
 
-    /// Every Caps Lock key (keyCode 57) flagsChanged event is one tap, whichever way the system lock
-    /// went, and the lock is turned off again so it never uppercases text that bypasses the IME.
-    /// The system reports that reset with keyCode 255, so it never counts as a tap.
-    func capsLockKeyChanged(lockOn: Bool) {
+    /// Classifies a Caps Lock key (keyCode 57) flagsChanged event by the physical key state, which
+    /// needs no permission, so only the press edge of a tap counts, whichever way the system lock went.
+    /// The lock is turned off after every edge so it never uppercases text that bypasses the IME;
+    /// the system reports that reset with keyCode 255, so it never counts as a tap.
+    func capsLockKeyChanged(lockOn: Bool) -> CapsLockEdge {
+        let keyIsDown = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(CapsLockEdge.capsLockKeyCode))
+        let edge = CapsLockEdge(keyCode: CapsLockEdge.capsLockKeyCode, keyIsDown: keyIsDown)
         systemCapsLock.turnOff()
-        Log.capsLock.notice("capslock event lock=\(lockOn, privacy: .public) tap")
+        Log.capsLock.notice("capslock event lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(edge == .press ? "tap" : "ignored", privacy: .public)")
+        return edge
     }
 
     /// Turns the system lock off when something other than a tap turned it on.
