@@ -42,6 +42,7 @@ final class Installer {
     private(set) var status = InstallStatus()
     private(set) var message: String?
     private var currentSourceID = ""
+    private var selectableSourceIDs: [String] = []
 
     private let fileManager = FileManager.default
     private let installedURL = FileManager.default.homeDirectoryForCurrentUser
@@ -64,6 +65,7 @@ final class Installer {
                 capsLockRomanSwitchOn: Self.isCapsLockRomanSwitchOn
             )
             currentSourceID = sources.currentSourceID
+            selectableSourceIDs = sources.selectableSourceIDs
         } catch {
             message = error.localizedDescription
         }
@@ -107,18 +109,27 @@ final class Installer {
     }
 
     func remove() {
-        do {
-            if currentSourceID == InputMethodIdentity.inputModeIdentifier,
-               let previous = UserDefaults.standard.string(forKey: previousSourceKey) {
-                try run(.select, previous)
+        refresh()
+        var restoreFailure: String?
+        if currentSourceID == InputMethodIdentity.inputModeIdentifier,
+           let fallback = InstallPlan.sourceToRestore(
+               saved: UserDefaults.standard.string(forKey: previousSourceKey),
+               selectable: selectableSourceIDs
+           ) {
+            do {
+                try run(.select, fallback)
+            } catch {
+                restoreFailure = error.localizedDescription
             }
+        }
+        do {
             try run(.disable)
             terminateRunningInputMethod()
             if fileManager.fileExists(atPath: installedURL.path) {
                 try fileManager.removeItem(at: installedURL)
             }
             refresh()
-            message = "제거했습니다."
+            message = restoreFailure.map { "제거했습니다. 다른 입력 소스로 돌리지는 못했습니다: \($0)" } ?? "제거했습니다."
         } catch {
             message = error.localizedDescription
             refresh()

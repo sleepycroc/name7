@@ -67,4 +67,30 @@ struct InstallPlanTests {
         )
         #expect(step == check.expected)
     }
+
+    struct RestoreCase: Sendable, CustomTestStringConvertible {
+        let saved: String?
+        let selectable: [String]
+        let expected: String?
+        var testDescription: String { "saved=\(saved ?? "nil") selectable=\(selectable)" }
+    }
+
+    static let dubeolsik = "com.apple.inputmethod.Korean.2SetKorean"
+    static let abc = "com.apple.keylayout.ABC"
+    static let pinyin = "com.apple.inputmethod.SCIM.ITABC"
+    static let dvorak = "com.apple.keylayout.Dvorak"
+
+    static let restoreCases: [RestoreCase] = [
+        RestoreCase(saved: pinyin, selectable: [abc, dubeolsik, pinyin], expected: pinyin),
+        RestoreCase(saved: pinyin, selectable: [abc, dubeolsik], expected: dubeolsik),
+        RestoreCase(saved: nil, selectable: [abc, dubeolsik], expected: dubeolsik),
+        RestoreCase(saved: pinyin, selectable: [dvorak, abc], expected: abc),
+        RestoreCase(saved: pinyin, selectable: [dvorak], expected: dvorak),
+        RestoreCase(saved: pinyin, selectable: [], expected: nil),
+    ]
+
+    @Test(arguments: restoreCases)
+    func removalFallsBackWhenTheSavedSourceIsGone(restore: RestoreCase) {
+        #expect(InstallPlan.sourceToRestore(saved: restore.saved, selectable: restore.selectable) == restore.expected)
+    }
 }

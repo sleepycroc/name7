@@ -37,6 +37,6 @@ macOS 26은 `~/Library/Input Methods`에 설치한 입력기를 사용자가 시
 
 시스템 옵션 "Caps Lock 키로 ABC 입력 소스 전환"이 켜져 있으면 앱에 경고가 뜬다. **키보드 설정 열기**를 눌러 키보드 설정 > 텍스트 입력 > 입력 소스 편집…에서 이 옵션을 끈다.
 
-지울 때는 **제거**를 누른다. 현재 입력 소스가 name7이면 설치할 때 쓰던 입력 소스로 돌려놓고, 입력 소스를 끄고, 입력기 프로세스를 종료하고, `~/Library/Input Methods/Name7InputMethod.app`을 지운다.
+지울 때는 **제거**를 누른다. 현재 입력 소스가 name7이면 설치할 때 쓰던 입력 소스로 돌려놓고(그 입력 소스가 없으면 두벌식, ABC, 다른 아무 입력 소스 순으로 고른다), 입력 소스를 끄고, 입력기 프로세스를 종료하고, `~/Library/Input Methods/Name7InputMethod.app`을 지운다.
 
 Git conventions: [docs/contributing/git](docs/contributing/git/)

@@ -26,6 +26,7 @@ enum InputSourceCommand: String {
         var registered: Bool
         var enabled: Bool
         var currentSourceID: String
+        var selectableSourceIDs: [String]
     }
 
     static func runIfRequested(_ arguments: [String]) -> Int32? {
@@ -43,7 +44,10 @@ enum InputSourceCommand: String {
             let status = Status(
                 registered: !all.isEmpty,
                 enabled: !all.isEmpty && all.allSatisfy(Self.isEnabled),
-                currentSourceID: currentSourceID
+                currentSourceID: currentSourceID,
+                selectableSourceIDs: Self.selectableKeyboardSources()
+                    .compactMap(Self.identifier)
+                    .filter { !$0.hasPrefix(InputMethodIdentity.bundleIdentifier) }
             )
             guard let json = try? JSONEncoder().encode(status) else { return 1 }
             FileHandle.standardOutput.write(json)
@@ -119,6 +123,14 @@ enum InputSourceCommand: String {
 
     private static func inputMode() -> TISInputSource? {
         source(InputMethodIdentity.inputModeIdentifier)
+    }
+
+    private static func selectableKeyboardSources() -> [TISInputSource] {
+        let filter = [
+            kTISPropertyInputSourceCategory as String: kTISCategoryKeyboardInputSource as String,
+            kTISPropertyInputSourceIsSelectCapable as String: true,
+        ] as CFDictionary
+        return TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource] ?? []
     }
 
     private static func source(_ identifier: String) -> TISInputSource? {

@@ -45,4 +45,12 @@ public struct InstallPlan: Equatable, Sendable {
         if !enabled { return .enable }
         return nil
     }
+
+    /// The source to select before removing name7 while it is current: the one
+    /// saved at install time if it is still selectable, otherwise 두벌식, ABC or
+    /// any selectable source; nil when nothing else can be selected.
+    public static func sourceToRestore(saved: String?, selectable: [String]) -> String? {
+        let preferred = [saved].compactMap { $0 } + ["com.apple.inputmethod.Korean.2SetKorean", "com.apple.keylayout.ABC"]
+        return preferred.first(where: selectable.contains) ?? selectable.first
+    }
 }
