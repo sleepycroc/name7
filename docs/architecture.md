@@ -23,6 +23,30 @@
   - `InputRuntime` (D, `Name7InputMethod/InputRuntime.swift`, `@MainActor`, `static let shared`): the single per-process owner of `state: SharedInputState`, `weak var activeController: Name7InputController?`, `func caretRect() -> NSRect?` (via the active client's `attributes(forCharacterIndex:lineHeightRectangle:)`), `func send(_ event: EngineEvent)` (routes to the active controller's engine and applies its output; with no active controller it applies the state-only effect, e.g. `.capsLockLongPress` still toggles `uppercaseLock` via `state`), and `let menu: NSMenu` returned by every controller's `menu()`. E uses only `state` + `caretRect()`; F uses only `send(.capsLockLongPress)` and appends its item to `menu`.
 - Installer (G) is independent of the engine: it only copies/registers the IME bundle built by A, with its decision logic in `InstallPlan`.
 
+## Installer and the input menu (#16)
+
+Every TIS call runs in a fresh child process (`name7 --input-source status|register|enable|select [id]|disable`), because a process that was running when the source got registered keeps a frozen view. The writing commands (`enable`, `select`, `disable`) wait for the matching TIS distributed notification (at most 2 s) before they exit, so the change outlives the process.
+
+macOS 26 shows a third-party input source in the menu-bar input menu only after the user allows it. A disabled-to-enabled transition queues a System Settings sheet, "'<requesting app>'이(가) name7을(를) 활성화하도록 허용하겠습니까?", which appears when the Keyboard pane opens. Until it is allowed, TIS reports the source as enabled and selectable, `AppleEnabledThirdPartyInputSources` in `com.apple.inputsources` holds it, System Settings lists it under input sources, and a selection is accepted, yet the input menu leaves it out and the selection falls back to another source. The menu matches `AppleEnabledInputSources` in `com.apple.HIToolbox`: an Apple mode whose method entry is missing there (Pinyin) is left out too. So `status` reports `listed` (both our method and mode entries are in that list), and the installer counts name7 as enabled and selected only when it is listed.
+
+When the source is enabled but not listed, the installer opens the Keyboard pane, where a queued sheet appears, and waits; when the enabled list changes and a fresh read shows name7 listed, it selects name7. Each requesting app got at most one sheet: after its sheet was dismissed or withdrawn, later disable/enable transitions from the same app queued none, so there is no reliable way for the app to ask again. `설치했습니다` appears only when a fresh read confirms all four rows; otherwise the view shows the step that is missing.
+
+Experiments on macOS 26.6 (ad-hoc signed Debug build, menu read through the TextInputMenuAgent AX tree and checked against a screenshot):
+
+| Experiment | TIS (fresh process) | Listed in `AppleEnabledInputSources` | Input menu | Approval sheet |
+|---|---|---|---|---|
+| Installer as before: register, enable, select each in a CLI child | enabled, selected | no | ABC, 두벌식 (checked) | none |
+| Register, enable, select in one LaunchServices-launched GUI process, alive 2 s | enabled, selected | no | unchanged | none (source was already enabled) |
+| Disable then enable in one GUI process | enabled | no | unchanged | yes, names the calling app |
+| Disable then enable in one LaunchServices-launched CLI process | enabled | no | unchanged | yes |
+| `TextInputMenuAgent` restarted (SIGTERM, launchd relaunches it) | enabled | no | unchanged | - |
+| Select flip-flop (select ours, then the previous source) from a GUI process | select returns 0, current unchanged | no | unchanged | - |
+| Disable from a short-lived CLI child | disabled right after, enabled again later | no | unchanged | pending sheet withdrawn |
+| New installer, 설치 pressed three times | enabled, one source each (no duplicates) | no | unchanged | none for name7; view shows "macOS 허용 필요" |
+| Disable then enable the method only, then the mode and method, from an app that had a sheet before | enabled | no | unchanged | none |
+
+No signing identity is installed on the test Mac, so a signed build was not compared.
+
 ## Caps Lock strategy (D, chosen in #6)
 
 Every Caps Lock key `flagsChanged` event (keyCode 57) is one `.capsLockTap`, whichever way the system lock went, and the IME then turns the system lock off with `IOHIDSetModifierLockState` (IOHIDSystem parameter connection, no permission prompt). The lock also gets turned off when the IME activates and whenever another `flagsChanged` event shows it on. macOS reports lock changes made through IOKit as `flagsChanged` with keyCode 255, so the reset never counts as a tap. Other `flagsChanged` events (Shift and the other modifiers) pass through untouched and never reach the engine.
