@@ -48,9 +48,9 @@ private func physicalTaps(count: Int, spacing: Int, hold: Int, resetDelay: Int) 
 
 /// Feeds `events` to a key engine the way the controller does and returns the mode after each toggle.
 private func toggles(for events: [FlagsEvent]) -> [InputMode] {
-    let suite = TestDefaults()
-    suite.defaults.set(InputMode.korean.rawValue, forKey: SharedInputState.modeKey)
-    var engine = KeyEngine(state: SharedInputState(defaults: suite.defaults))
+    let defaults = MemoryDefaults()
+    defaults.set(InputMode.korean.rawValue, forKey: SharedInputState.modeKey)
+    var engine = KeyEngine(state: SharedInputState(defaults: defaults))
     var modes: [InputMode] = []
     for event in events where CapsLockEdge(keyCode: event.keyCode, keyIsDown: event.keyIsDown) == .press {
         _ = engine.handle(.capsLockTap)
