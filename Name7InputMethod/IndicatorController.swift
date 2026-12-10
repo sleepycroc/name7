@@ -14,6 +14,9 @@ final class IndicatorController: NSObject {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popup = ModePopup()
     private var languageItems: [InputMode: NSMenuItem] = [:]
+    /// A tap that happened while the Caps Lock key is still down; shown at the release unless a long
+    /// press replaces it first.
+    private var heldTap: StateChange?
     private var stateObservation: ObservationToken?
     private var sourceObservation: NSObjectProtocol?
 
@@ -34,7 +37,10 @@ final class IndicatorController: NSObject {
         runtime.menu.addItem(.separator())
         statusItem.menu = runtime.menu
         stateObservation = runtime.state.addObserver { [weak self] change in
-            self?.show(change)
+            self?.stateChanged(change)
+        }
+        runtime.capsLockReleased = { [weak self] in
+            self?.showHeldTap()
         }
         sourceObservation = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
@@ -55,6 +61,21 @@ final class IndicatorController: NSObject {
     @objc private func pickLanguage(_ sender: NSMenuItem) {
         guard let mode = (sender.representedObject as? String).flatMap(InputMode.init(rawValue:)) else { return }
         runtime.send(.selectMode(mode))
+    }
+
+    private func stateChanged(_ change: StateChange) {
+        if change.reason == .capsLockTap, runtime.capsLockHeld {
+            heldTap = change
+            return
+        }
+        heldTap = nil
+        show(change)
+    }
+
+    private func showHeldTap() {
+        guard let tap = heldTap else { return }
+        heldTap = nil
+        show(tap)
     }
 
     private func show(_ change: StateChange) {

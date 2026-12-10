@@ -56,6 +56,36 @@ func aPressAtOrAboveTheThresholdIsALongPress(duration: TimeInterval) {
     #expect(classifier.release(at: 2.2) == nil)
 }
 
+@Test func reachingTheThresholdWhileHeldDecidesALongPressOnce() {
+    var classifier = CapsPressClassifier()
+    classifier.press(at: 10)
+    let first = classifier.reachedThreshold(ofPressAt: 10)
+    let second = classifier.reachedThreshold(ofPressAt: 10)
+    let release = classifier.release(at: 10.8)
+    classifier.press(at: 11)
+    let nextPress = classifier.release(at: 11.1)
+    #expect(first)
+    #expect(!second)
+    #expect(release == nil)
+    #expect(nextPress == .tap)
+}
+
+@Test func theThresholdOfAReleasedOrReplacedPressDecidesNothing() {
+    var classifier = CapsPressClassifier()
+    classifier.press(at: 10)
+    let tap = classifier.release(at: 10.1)
+    let afterRelease = classifier.reachedThreshold(ofPressAt: 10)
+
+    classifier.press(at: 11)
+    classifier.press(at: 11.3)
+    let replaced = classifier.reachedThreshold(ofPressAt: 11)
+    let current = classifier.reachedThreshold(ofPressAt: 11.3)
+    #expect(tap == .tap)
+    #expect(!afterRelease)
+    #expect(!replaced)
+    #expect(current)
+}
+
 @Test func aRepeatedPressRestartsTheOpenPress() {
     var classifier = CapsPressClassifier()
     classifier.press(at: 0)
