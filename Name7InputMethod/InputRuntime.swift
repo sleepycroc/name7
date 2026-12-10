@@ -55,13 +55,14 @@ final class InputRuntime {
     /// Some apps (VS Code) deliver the same event twice, possibly to two controllers, so a press
     /// already counted is recognized here, in the one runtime, by the event's own identity.
     /// Returns whether the event is a new tap.
-    func capsLockKeyChanged(_ event: CapsLockEvent, lockOn: Bool) -> Bool {
+    /// `source` names the controller, client and event origin in the log line.
+    func capsLockKeyChanged(_ event: CapsLockEvent, lockOn: Bool, source: String) -> Bool {
         let keyIsDown = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(CapsLockEdge.capsLockKeyCode))
         let edge = CapsLockEdge(keyCode: event.keyCode, keyIsDown: keyIsDown)
         let isTap = capsLockPresses.isNewTap(edge, event)
         systemCapsLock.turnOff()
         let verdict = isTap ? "tap" : edge == .press ? "duplicate" : "ignored"
-        Log.capsLock.notice("capslock event t=\(event.timestamp, format: .fixed(precision: 6), privacy: .public) lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(verdict, privacy: .public)")
+        Log.capsLock.notice("capslock event t=\(event.timestamp, format: .fixed(precision: 6), privacy: .public) lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(verdict, privacy: .public) \(source, privacy: .public)")
         return isTap
     }
 
