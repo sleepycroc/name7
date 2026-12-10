@@ -16,8 +16,9 @@ final class InputRuntime {
     private var stateObservation: ObservationToken?
 
     func start() {
-        stateObservation = state.addObserver { change in
+        stateObservation = state.addObserver { [weak self] change in
             Log.capsLock.notice("mode \(change.mode.rawValue, privacy: .public) reason \(String(describing: change.reason), privacy: .public)")
+            self?.showInInputMenu(change)
         }
         releaseSystemCapsLock()
     }
@@ -38,6 +39,17 @@ final class InputRuntime {
         } else {
             var engine = KeyEngine(state: state)
             _ = engine.handle(event)
+        }
+    }
+
+    /// The engine state decides the language; after a Caps Lock switch the input menu is told to show
+    /// the matching mode, so its icon and name follow. A menu pick already shows there.
+    private func showInInputMenu(_ change: StateChange) {
+        switch change.reason {
+        case .capsLockTap, .capsLockLongPress:
+            activeController?.activeClient?.selectMode(change.mode.identifier)
+        case .inputMenu, .restored:
+            break
         }
     }
 

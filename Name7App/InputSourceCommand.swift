@@ -40,10 +40,14 @@ enum InputSourceCommand: String {
         switch self {
         case .status:
             let all = Self.ours(includeAllInstalled: true)
+            let identifiers = Set(all.compactMap(Self.identifier))
+            // A bundle copied over an older install can carry a mode TIS has not registered yet.
+            let registered = ([InputMethodIdentity.bundleIdentifier] + InputMode.allCases.map(\.identifier))
+                .allSatisfy(identifiers.contains)
             let currentSourceID = TISCopyCurrentKeyboardInputSource().flatMap { Self.identifier(of: $0.takeRetainedValue()) } ?? ""
             let status = Status(
-                registered: !all.isEmpty,
-                enabled: !all.isEmpty && all.allSatisfy(Self.isEnabled),
+                registered: registered,
+                enabled: registered && all.allSatisfy(Self.isEnabled),
                 currentSourceID: currentSourceID,
                 selectableSourceIDs: Self.selectableKeyboardSources()
                     .compactMap(Self.identifier)
@@ -56,10 +60,13 @@ enum InputSourceCommand: String {
             guard let path = arguments.first else { return 1 }
             return Self.report(TISRegisterInputSource(URL(fileURLWithPath: path) as CFURL))
         case .enable:
-            // The input method only stays enabled when its mode is enabled first.
-            guard let mode = Self.inputMode() else { return Self.reportMissingSource() }
-            let method = Self.ours(includeAllInstalled: true).filter { Self.identifier(of: $0) != InputMethodIdentity.inputModeIdentifier }
-            let disabled = ([mode] + method).filter { !Self.isEnabled($0) }
+            // The input method only stays enabled when its modes are enabled first.
+            let modes = InputMode.allCases.compactMap { Self.source($0.identifier) }
+            guard modes.count == InputMode.allCases.count else { return Self.reportMissingSource() }
+            let method = Self.ours(includeAllInstalled: true).filter { source in
+                Self.identifier(of: source).flatMap(InputMode.init(identifier:)) == nil
+            }
+            let disabled = (modes + method).filter { !Self.isEnabled($0) }
             guard !disabled.isEmpty else { return 0 }
             return Self.afterChange(kTISNotifyEnabledKeyboardInputSourcesChanged) {
                 for source in disabled {
@@ -119,10 +126,6 @@ enum InputSourceCommand: String {
     private static func ours(includeAllInstalled: Bool) -> [TISInputSource] {
         let filter = [kTISPropertyBundleID as String: InputMethodIdentity.bundleIdentifier] as CFDictionary
         return TISCreateInputSourceList(filter, includeAllInstalled)?.takeRetainedValue() as? [TISInputSource] ?? []
-    }
-
-    private static func inputMode() -> TISInputSource? {
-        source(InputMethodIdentity.inputModeIdentifier)
     }
 
     private static func selectableKeyboardSources() -> [TISInputSource] {

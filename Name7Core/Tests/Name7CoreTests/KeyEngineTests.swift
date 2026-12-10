@@ -154,6 +154,46 @@ private struct Fixture {
     #expect(!fixture.state.uppercaseLock)
 }
 
+@Test func pickingAModeInTheInputMenuCommitsAndSwitches() {
+    var fixture = Fixture()
+    var changes: [StateChange] = []
+    let token = fixture.state.addObserver { changes.append($0) }
+
+    _ = fixture.type("rk")
+    #expect(fixture.engine.handle(.selectMode(.english)) == EngineOutput(insert: "가", marked: nil))
+    #expect(fixture.engine.handle(letter("g")) == EngineOutput(insert: "g"))
+    #expect(SharedInputState(defaults: fixture.defaults).mode == .english)
+
+    // The menu echoes every switch name7 makes; picking the current mode changes and notifies nothing.
+    _ = fixture.engine.handle(.capsLockTap)
+    #expect(fixture.engine.handle(.selectMode(.korean)) == EngineOutput())
+    #expect(changes == [
+        StateChange(mode: .korean, uppercaseLock: false, reason: .restored),
+        StateChange(mode: .english, uppercaseLock: false, reason: .inputMenu),
+        StateChange(mode: .korean, uppercaseLock: false, reason: .capsLockTap),
+    ])
+    token.cancel()
+}
+
+@Test func pickingAnotherModeTurnsTheUppercaseLockOff() {
+    var fixture = Fixture(mode: .english)
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.uppercaseLock)
+    _ = fixture.engine.handle(.selectMode(.korean))
+    #expect(fixture.state.mode == .korean)
+    #expect(!fixture.state.uppercaseLock)
+}
+
+@Test func theMenuEchoOfATapKeepsItsLongPress() {
+    var fixture = Fixture(mode: .english)
+    _ = fixture.engine.handle(.capsLockLongPress)
+    _ = fixture.engine.handle(.capsLockTap)
+    _ = fixture.engine.handle(.selectMode(.korean))
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.mode == .english)
+    #expect(!fixture.state.uppercaseLock)
+}
+
 @Test func twoEnginesSharingOneStateSeeTheSameMode() {
     var first = Fixture()
     var second = KeyEngine(state: first.state)

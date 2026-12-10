@@ -1,7 +1,10 @@
-// Draws the template input-mode icon: usage `swift tools/icon/make-input-mode-icon.swift Name7InputMethod/InputModeIcon.tiff`
+// Draws a template input-mode icon: a rounded square around `label`.
+// usage: `swift tools/icon/make-input-mode-icon.swift <label> <output.tiff>`
+//   7 -> Name7InputMethod/InputModeIcon.tiff (the input method), 한 -> InputModeKorean.tiff, A -> InputModeEnglish.tiff
 import AppKit
 
 let points: CGFloat = 16
+let label = CommandLine.arguments[1]
 
 func representation(scale: Int) -> NSBitmapImageRep {
     let pixels = Int(points) * scale
@@ -17,12 +20,12 @@ func representation(scale: Int) -> NSBitmapImageRep {
     let outline = NSBezierPath(roundedRect: frame, xRadius: 3, yRadius: 3)
     outline.lineWidth = 1.2
     outline.stroke()
-    let digit = NSAttributedString(string: "7", attributes: [
-        .font: NSFont.systemFont(ofSize: 11, weight: .bold),
+    let text = NSAttributedString(string: label, attributes: [
+        .font: NSFont.systemFont(ofSize: 10, weight: .bold),
         .foregroundColor: NSColor.black,
     ])
-    let size = digit.size()
-    digit.draw(at: NSPoint(x: (points - size.width) / 2, y: (points - size.height) / 2))
+    let size = text.size()
+    text.draw(at: NSPoint(x: (points - size.width) / 2, y: (points - size.height) / 2))
     NSGraphicsContext.restoreGraphicsState()
     return rep
 }
@@ -30,4 +33,4 @@ func representation(scale: Int) -> NSBitmapImageRep {
 let image = NSImage(size: NSSize(width: points, height: points))
 image.addRepresentation(representation(scale: 1))
 image.addRepresentation(representation(scale: 2))
-try image.tiffRepresentation!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+try image.tiffRepresentation!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
