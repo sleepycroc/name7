@@ -6,12 +6,12 @@
     - `Name7InputMethod` (folder `Name7InputMethod/`): the IME bundle `Name7InputMethod.app`, bundle id `io.github.sleepycroc.inputmethod.name7`, `LSUIElement`, InputMethodKit server.
     - `name7` (folder `Name7App/`): the installer/settings app `name7.app`, bundle id `io.github.sleepycroc.name7`, which embeds `Name7InputMethod.app` in `Contents/Resources` via a copy-files build phase (target dependency on `Name7InputMethod`).
   - Deployment target macOS 15.0 everywhere; no third-party dependencies.
-- IME Info.plist (A): exactly one input mode, `tsInputModeCharacterRepertoireKey = [Hang, Latn]`, `TISIntendedLanguage = ko`, `tsInputModeScriptKey = smKorean`, `InputMethodConnectionName = io.github.sleepycroc.inputmethod.name7_Connection`, `InputMethodServerControllerClass = Name7InputController`, NO `TICapsLockLanguageSwitchCapable`.
+- IME Info.plist (A, split per language in #34): one input mode per `InputMode` case, `…name7.korean` (`TISIntendedLanguage = ko`, repertoire `[Hang, Latn]`, `smKorean`, icon `InputModeKorean.tiff`) and `…name7.english` (`en`, `[Latn]`, `smRoman`, icon `InputModeEnglish.tiff`), `InputMethodConnectionName = io.github.sleepycroc.inputmethod.name7_Connection`, `InputMethodServerControllerClass = Name7InputController`, NO `TICapsLockLanguageSwitchCapable`.
 - Core API - the only contract the IME layer uses:
   - C1: `public struct HangulComposer` - `mutating func input(_ jamo: Jamo) -> ComposeStep` (`ComposeStep { committed: String; composing: String }`), `mutating func backspace() -> Bool` (false when nothing composing), `mutating func flush() -> String`, `var composing: String`. `public enum Dubeolsik { static func jamo(forKeyCode: UInt16, shift: Bool) -> Jamo? }` maps ANSI QWERTY virtual key codes (not characters) to jamo.
   - C2: `public final class SharedInputState` - `mode: InputMode (.korean/.english)`, `uppercaseLock: Bool`, persisted through an injected `UserDefaults` (last mode survives restart), `addObserver(_:) -> ObservationToken` firing `StateChange { mode, uppercaseLock, reason }` with `reason` in `.capsLockTap / .capsLockLongPress / .restored`.
   - C2: `public struct KeyEngine` (one per controller, own `HangulComposer`, sharing one `SharedInputState`) with the single entry point `mutating func handle(_ event: EngineEvent) -> EngineOutput`.
-    - `EngineEvent`: `.key(keyCode: UInt16, characters: String, modifiers: KeyModifiers)`, `.capsLockTap`, `.capsLockLongPress`, `.commit` (click, focus loss, app switch, deactivate).
+    - `EngineEvent`: `.key(keyCode: UInt16, characters: String, modifiers: KeyModifiers)`, `.capsLockTap`, `.capsLockLongPress`, `.selectMode(InputMode)` (a pick in the input menu), `.commit` (click, focus loss, app switch, deactivate).
     - `EngineOutput`: `insert: String` (text to commit), `marked: String?` (nil = clear marked text), `passThrough: Bool` (let the app handle the original event).
     - Every key, Caps Lock signal and commit request goes through `handle`; stage 2 (auto conversion) later hooks word boundaries here.
   - E (pure part): `public enum PopupPlacement { static func frame(size:, caret:, visibleFrame:) -> CGRect }`.
@@ -22,6 +22,21 @@
   - `Name7InputMethod/AppDelegate.swift` - created by A with an empty `applicationDidFinishLaunching`; D adds `InputRuntime.shared` start-up; E adds exactly one line `IndicatorController.start(runtime: .shared)`; F adds exactly one line `LongPressMonitor.start(runtime: .shared)`.
   - `InputRuntime` (D, `Name7InputMethod/InputRuntime.swift`, `@MainActor`, `static let shared`): the single per-process owner of `state: SharedInputState`, `weak var activeController: Name7InputController?`, `func caretRect() -> NSRect?` (via the active client's `attributes(forCharacterIndex:lineHeightRectangle:)`), `func send(_ event: EngineEvent)` (routes to the active controller's engine and applies its output; with no active controller it applies the state-only effect, e.g. `.capsLockLongPress` still toggles `uppercaseLock` via `state`), and `let menu: NSMenu` returned by every controller's `menu()`. E uses only `state` + `caretRect()`; F uses only `send(.capsLockLongPress)` and appends its item to `menu`.
 - Installer (G) is independent of the engine: it only copies/registers the IME bundle built by A, with its decision logic in `InstallPlan`.
+
+## One input mode per language (#34)
+
+The input menu shows the selected input mode's icon and name, so each language is its own mode: `InputMode` (Name7Core) is the list of languages, and `InputMode.identifier` (`<bundle id>.<raw value>`) is the mode's `TISInputSourceID` in the Info.plist. Adding a language means a new case, its plist mode, its names in both `InfoPlist.strings`, its icon (`tools/icon/make-input-mode-icon.swift <label> <file>`) and its branch in `KeyEngine`.
+
+The engine state stays the source of truth. After a Caps Lock tap or long press, `InputRuntime` calls `selectMode` on the active client with the new mode, and the input menu follows. A pick in the input menu, and the system's report of the current mode on every activation, arrive as `setValue(_:forTag:client:)` with `kTextServiceInputModePropertyTag`; the controller turns that into `.selectMode`, which commits the composition and switches the shared state. Picking the current mode changes nothing, not even a pending Caps Lock tap, so the menu echoing name7's own `selectMode` between a press and its release cannot break a long press. name7's own status item appears only while the uppercase lock is on (`A⇪`).
+
+What macOS 26.6 did when a second mode was added to an installed name7:
+
+- TIS lists a new mode only after the bundle is registered again, so the installer counts name7 as registered only when the method and every mode are present.
+- `TISEnableInputSource` on the new mode returns `noErr` but leaves it disabled: macOS enables a third-party mode only once the user has added it in System Settings (`com.apple.inputsources` `AppleEnabledThirdPartyInputSources` lists the approved method and modes). Enabling from a LaunchServices-launched process and disabling then enabling the method raised no approval sheet.
+- The add sheet of the Keyboard pane is drawn from a per-app cache (`$(getconf DARWIN_USER_CACHE_DIR)com.apple.Keyboard-Settings.extension/com.apple.IntlDataCache.le*`) built the first time the pane ran, so the new mode was missing from it. Once that cache was removed, the pane rebuilt it and listed `A 영어` (name7) at the top of 영어; adding it enabled the mode. A System Settings process that was already running keeps its old list, like any process that was running when the source got registered.
+- The menu-bar input menu (TextInputMenuAgent) kept the old `7 name7` icon and name until it restarted.
+
+So after copying a new bundle the installer also terminates TextInputMenuAgent (launchd relaunches it) and removes the Keyboard pane's cache; the add guide asks the user to add both modes.
 
 ## Installer and the input menu (#16)
 
