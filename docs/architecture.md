@@ -81,3 +81,12 @@ Measured in #6 on macOS 26.6 in TextEdit (before the #20 press-edge rule). Each 
 | chosen | 100, 200 ms | 20 / 20 | OFF | 13-14 / 46-51 ms |
 
 Strategy (a) leaves the lock ON half the time, so text typed into fields that bypass the IME (password fields) comes out uppercase. Strategy (b) as specified drops a tap that lands before the previous reset has taken effect: that tap turns the lock off instead of on. The chosen rule counts that tap too and still keeps the lock off.
+
+## Long-press uppercase lock (F, chosen in #8)
+
+The input menu item "길게 눌러 대문자 고정" (`LongPressMonitor`, off by default, stored as `longPressUppercaseLock` in the IME's defaults) turns the feature on. While it is off, no IOHID access call runs, so the Input Monitoring prompt never appears. Turning it on calls `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`. While it is on and access is granted, an `IOHIDManager` on the main run loop receives only the keyboard Caps Lock usage, and `CapsPressClassifier` turns each press/release pair into `.tap` or `.longPress` using the HID timestamps.
+
+- Threshold: 0.5 s (Gureum's value), measured from press to release, so the long press is decided when the key is released.
+- A `.longPress` hops to the main queue and calls `InputRuntime.shared.send(.capsLockLongPress)`. The same physical press already produced exactly one `.capsLockTap` on its press edge (`CapsLockEdge`, #20), and `SharedInputState` undoes that tap's mode toggle and toggles `uppercaseLock`. The release-edge keyCode-57 event is ignored by the controller, so it neither toggles the mode nor ends the pending press. Any key or commit between the tap and the release ends the press, so the long press then only toggles `uppercaseLock`. The HID path never toggles the mode itself, so it cannot double-toggle with the tap.
+- A repeated press restarts the open press, and a release without a press is ignored, so duplicate reports from one keyboard never produce an extra long press.
+- InputMethodKit sends input menu selectors to the input controller, so the item's action, `toggleLongPressUppercaseLock(_:)`, is a `Name7InputController` method declared next to `LongPressMonitor`.

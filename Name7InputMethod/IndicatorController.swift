@@ -23,11 +23,15 @@ final class IndicatorController {
     }
 
     private func show(_ change: StateChange) {
-        let title = change.mode == .korean ? "한" : "A"
+        let title = change.mode == .korean ? "한" : (change.uppercaseLock ? "A⇪" : "A")
         statusItem.button?.title = title
         guard change.reason != .restored else { return }
         let caret = runtime.caretRect() ?? NSRect(origin: NSEvent.mouseLocation, size: .zero)
-        popup.show(change.uppercaseLock ? "\(title) ⇪" : title, near: caret)
+        // A long press only flips the uppercase lock (the mode is restored), so say so in words.
+        let text = change.reason == .capsLockLongPress
+            ? (change.uppercaseLock ? "대문자 고정 켬" : "대문자 고정 끔")
+            : title
+        popup.show(text, near: caret)
     }
 }
 
