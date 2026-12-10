@@ -12,6 +12,7 @@ final class InputRuntime {
     let menu = NSMenu()
 
     private let systemCapsLock = SystemCapsLock()
+    private var capsLockPresses = CapsLockPressFilter()
     private var stateObservation: ObservationToken?
 
     func start() {
@@ -51,12 +52,27 @@ final class InputRuntime {
     /// needs no permission, so only the press edge of a tap counts, whichever way the system lock went.
     /// The lock is turned off after every edge so it never uppercases text that bypasses the IME;
     /// the system reports that reset with keyCode 255, so it never counts as a tap.
-    func capsLockKeyChanged(lockOn: Bool) -> CapsLockEdge {
+    /// VS Code hands the IME a copy of each press, so a press that reads the same HID flagsChanged
+    /// counter as the last counted tap is dropped (see `CapsLockPressFilter`).
+    /// Returns whether the event is a new tap.
+    func capsLockKeyChanged(timestamp: TimeInterval, lockOn: Bool) -> Bool {
         let keyIsDown = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(CapsLockEdge.capsLockKeyCode))
+        let hidCounter = Self.hidFlagsChangedCounter()
         let edge = CapsLockEdge(keyCode: CapsLockEdge.capsLockKeyCode, keyIsDown: keyIsDown)
+        let isTap = capsLockPresses.isNewTap(edge, hidCounter: hidCounter)
         systemCapsLock.turnOff()
-        Log.capsLock.notice("capslock event lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(edge == .press ? "tap" : "ignored", privacy: .public)")
-        return edge
+        let verdict = isTap ? "tap" : edge == .press ? "duplicate" : "ignored"
+        Log.capsLock.notice("capslock event t=\(timestamp, format: .fixed(precision: 6), privacy: .public) hid=\(hidCounter, privacy: .public) lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(verdict, privacy: .public)")
+        return isTap
+    }
+
+    /// Logs the counter when the IME's own lock reset (keyCode 255) arrives, to show whether the reset moves it.
+    func capsLockResetSeen(timestamp: TimeInterval) {
+        Log.capsLock.notice("lock reset t=\(timestamp, format: .fixed(precision: 6), privacy: .public) hid=\(Self.hidFlagsChangedCounter(), privacy: .public)")
+    }
+
+    private static func hidFlagsChangedCounter() -> UInt32 {
+        CGEventSource.counterForEventType(.hidSystemState, eventType: .flagsChanged)
     }
 
     /// Turns the system lock off when something other than a tap turned it on.
