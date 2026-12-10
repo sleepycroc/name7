@@ -1,16 +1,21 @@
 import AppKit
+import Carbon
 import Name7Core
 
-/// Shows the current mode briefly next to the caret on every switch. The input menu's mode icon shows
-/// the language in the menu bar, so name7's own status item appears only while the uppercase lock is on.
+/// Shows the current language as `한` / `A` / `A⇪` in name7's menu bar item and, on every switch, briefly
+/// next to the caret. The item carries name7's menu: the languages to pick from, then the options other
+/// features add. Caps Lock never switches the macOS input source, so the item, not the input menu, is
+/// where the language shows; it is visible only while name7 is the selected input source.
 @MainActor
-final class IndicatorController {
+final class IndicatorController: NSObject {
     private static var current: IndicatorController?
 
     private let runtime: InputRuntime
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popup = ModePopup()
+    private var languageItems: [InputMode: NSMenuItem] = [:]
     private var stateObservation: ObservationToken?
+    private var sourceObservation: NSObjectProtocol?
 
     static func start(runtime: InputRuntime) {
         current = IndicatorController(runtime: runtime)
@@ -18,15 +23,46 @@ final class IndicatorController {
 
     private init(runtime: InputRuntime) {
         self.runtime = runtime
+        super.init()
+        for mode in InputMode.allCases {
+            let item = NSMenuItem(title: mode.menuTitle, action: #selector(pickLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode.rawValue
+            runtime.menu.addItem(item)
+            languageItems[mode] = item
+        }
+        runtime.menu.addItem(.separator())
+        statusItem.menu = runtime.menu
         stateObservation = runtime.state.addObserver { [weak self] change in
             self?.show(change)
         }
+        sourceObservation = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showWhileSelected() }
+        }
+        showWhileSelected()
+    }
+
+    /// The item belongs to name7, so it hides while another input source is selected.
+    private func showWhileSelected() {
+        let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+        let bundleID = source.flatMap { TISGetInputSourceProperty($0, kTISPropertyBundleID) }
+            .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+        statusItem.isVisible = bundleID == InputMethodIdentity.bundleIdentifier
+    }
+
+    @objc private func pickLanguage(_ sender: NSMenuItem) {
+        guard let mode = (sender.representedObject as? String).flatMap(InputMode.init(rawValue:)) else { return }
+        runtime.send(.selectMode(mode))
     }
 
     private func show(_ change: StateChange) {
         let title = change.mode == .korean ? "한" : (change.uppercaseLock ? "A⇪" : "A")
         statusItem.button?.title = title
-        statusItem.isVisible = change.uppercaseLock
+        for (mode, item) in languageItems {
+            item.state = mode == change.mode ? .on : .off
+        }
         guard change.reason != .restored else { return }
         let caret = runtime.caretRect() ?? NSRect(origin: NSEvent.mouseLocation, size: .zero)
         // A long press always ends in English and its point is the uppercase lock, so say so in words.
@@ -34,6 +70,15 @@ final class IndicatorController {
             ? (change.uppercaseLock ? "대문자 고정 켬" : "대문자 고정 끔")
             : title
         popup.show(text, near: caret)
+    }
+}
+
+private extension InputMode {
+    var menuTitle: String {
+        switch self {
+        case .korean: "한국어"
+        case .english: "영어"
+        }
     }
 }
 

@@ -82,7 +82,7 @@ final class Installer {
                 bundleVersionMatches: status.bundleInstalled
                     && fileManager.contentsEqual(atPath: embeddedURL.path, andPath: installedURL.path)
             )
-            if InputMode(identifier: currentSourceID) == nil, !currentSourceID.isEmpty {
+            if !currentSourceID.hasPrefix(InputMethodIdentity.bundleIdentifier), !currentSourceID.isEmpty {
                 UserDefaults.standard.set(currentSourceID, forKey: previousSourceKey)
             }
             for step in plan.steps {
@@ -100,8 +100,8 @@ final class Installer {
                 message = failure
             } else {
                 message = plan.steps.isEmpty
-                    ? "이미 설치되어 있습니다. 아래 안내대로 입력 메뉴에서 name7의 한국어나 영어를 고르세요."
-                    : "설치했습니다. 아래 안내대로 입력 메뉴에서 name7의 한국어나 영어를 고르세요."
+                    ? "이미 설치되어 있습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
+                    : "설치했습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
             }
         } catch {
             message = error.localizedDescription
@@ -112,7 +112,7 @@ final class Installer {
     func remove() {
         refresh()
         var restoreFailure: String?
-        if InputMode(identifier: currentSourceID) != nil,
+        if currentSourceID.hasPrefix(InputMethodIdentity.bundleIdentifier),
            let fallback = InstallPlan.sourceToRestore(
                saved: UserDefaults.standard.string(forKey: previousSourceKey),
                selectable: selectableSourceIDs

@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import InputMethodKit
 import Name7Core
 
@@ -58,32 +57,6 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
             guard !isApplying else { return }
             apply(.commit, to: client)
         }
-    }
-
-    /// The system reports the input mode picked in the input menu, and echoes every `selectMode` name7
-    /// makes itself; the engine ignores a pick of the current mode.
-    override func setValue(_ value: Any!, forTag tag: Int, client sender: Any!) {
-        guard tag == kTextServiceInputModePropertyTag, let identifier = value as? String else {
-            super.setValue(value, forTag: tag, client: sender)
-            return
-        }
-        nonisolated(unsafe) let client = sender as? IMKTextInput
-        MainActor.assumeIsolated {
-            Log.capsLock.notice("input menu mode \(identifier, privacy: .public)")
-            guard let mode = InputMode(identifier: identifier) else { return }
-            apply(.selectMode(mode), to: client)
-        }
-    }
-
-    /// An empty menu makes the client deactivate the server after every keystroke, which ends the
-    /// composition, so the shared menu is offered only once a feature has added an item to it.
-    override func menu() -> NSMenu! {
-        nonisolated(unsafe) var menu: NSMenu?
-        MainActor.assumeIsolated {
-            let shared = InputRuntime.shared.menu
-            menu = shared.items.isEmpty ? nil : shared
-        }
-        return menu
     }
 
     private func handle(

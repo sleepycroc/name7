@@ -19,17 +19,16 @@ struct InstallerView: View {
             if installer.status.showsMenuGuide {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("메뉴 막대의 입력 메뉴에서 name7의 한국어나 영어를 고르면 바로 쓸 수 있습니다. macOS는 시스템 설정에서 직접 추가한 입력기만 입력 메뉴에 보여 줍니다.")
+                        Text("메뉴 막대의 입력 메뉴에서 name7을 고르면 바로 쓸 수 있습니다. 한/영은 메뉴 막대의 name7 항목(한 / A)에 보입니다. macOS는 시스템 설정에서 직접 추가한 입력기만 입력 메뉴에 보여 줍니다.")
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("입력 메뉴에 name7의 한국어와 영어가 둘 다 보이지 않으면:")
+                        Text("입력 메뉴에 name7이 보이지 않으면:")
                         Text("""
                         1. 시스템 설정이 열려 있었다면 닫습니다.
                         2. 아래 키보드 설정 열기를 누릅니다.
                         3. 텍스트 입력의 입력 소스 옆 편집…을 누릅니다.
-                        4. 목록에 name7이 있는데 입력 메뉴에는 없으면 그 항목을 고르고 −를 눌러 뺍니다.
-                        5. 왼쪽 아래 +를 누르고 한국어에서 name7의 한국어(한 아이콘)를 고른 뒤 추가를 누릅니다.
-                        6. 다시 +를 누르고 영어에서 name7의 영어(A 아이콘, 목록 맨 위)를 고른 뒤 추가를 누릅니다.
-                        7. 메뉴 막대의 입력 메뉴에서 한국어나 영어를 고릅니다.
+                        4. 목록에 name7이 있는데 입력 메뉴에는 없으면 name7을 고르고 −를 눌러 뺍니다.
+                        5. 왼쪽 아래 +를 누르고 한국어에서 name7을 고른 뒤 추가를 누릅니다.
+                        6. 메뉴 막대의 입력 메뉴에서 name7을 고릅니다.
                         """)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("키보드 설정 열기") { installer.openInputSourceSettings() }

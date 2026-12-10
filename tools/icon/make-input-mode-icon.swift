@@ -1,6 +1,6 @@
 // Draws a template input-mode icon: a rounded square around `label`.
 // usage: `swift tools/icon/make-input-mode-icon.swift <label> <output.tiff>`
-//   7 -> Name7InputMethod/InputModeIcon.tiff (the input method), 한 -> InputModeKorean.tiff, A -> InputModeEnglish.tiff
+//   7 -> Name7InputMethod/InputModeIcon.tiff
 import AppKit
 
 let points: CGFloat = 16

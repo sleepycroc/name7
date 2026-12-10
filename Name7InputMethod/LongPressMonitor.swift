@@ -20,9 +20,7 @@ final class LongPressMonitor: NSObject {
 
     private let runtime: InputRuntime
     private let defaults = UserDefaults.standard
-    private let item = NSMenuItem(
-        title: LongPressMonitor.title, action: #selector(Name7InputController.toggleLongPressUppercaseLock(_:)), keyEquivalent: ""
-    )
+    private let item = NSMenuItem(title: LongPressMonitor.title, action: #selector(toggleOption(_:)), keyEquivalent: "")
     private var manager: IOHIDManager?
     private var classifier = CapsPressClassifier()
     private var accessMissing = false
@@ -31,6 +29,7 @@ final class LongPressMonitor: NSObject {
     static func start(runtime: InputRuntime) {
         let monitor = LongPressMonitor(runtime: runtime)
         shared = monitor
+        monitor.item.target = monitor
         runtime.menu.addItem(monitor.item)
         monitor.applyOption()
         monitor.appActivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -49,11 +48,7 @@ final class LongPressMonitor: NSObject {
         set { defaults.set(newValue, forKey: Self.enabledKey) }
     }
 
-    fileprivate static func toggle() {
-        shared?.toggle()
-    }
-
-    private func toggle() {
+    @objc private func toggleOption(_ sender: NSMenuItem) {
         if isEnabled {
             applyOption()
             if accessMissing {
@@ -158,12 +153,5 @@ final class LongPressMonitor: NSObject {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         return Double(time) * Double(timebase.numer) / Double(timebase.denom) / 1_000_000_000
-    }
-}
-
-extension Name7InputController {
-    /// InputMethodKit sends input menu selectors to the controller, with a command dictionary as sender.
-    @objc func toggleLongPressUppercaseLock(_ sender: Any?) {
-        LongPressMonitor.toggle()
     }
 }

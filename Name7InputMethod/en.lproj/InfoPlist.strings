@@ -1,5 +1,4 @@
 CFBundleName = "name7";
 CFBundleDisplayName = "name7";
 "io.github.sleepycroc.inputmethod.name7" = "name7";
-"io.github.sleepycroc.inputmethod.name7.korean" = "Korean";
-"io.github.sleepycroc.inputmethod.name7.english" = "English";
+"io.github.sleepycroc.inputmethod.name7.korean" = "name7";
