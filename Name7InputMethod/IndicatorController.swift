@@ -27,7 +27,7 @@ final class IndicatorController {
         statusItem.button?.title = title
         guard change.reason != .restored else { return }
         let caret = runtime.caretRect() ?? NSRect(origin: NSEvent.mouseLocation, size: .zero)
-        // A long press only flips the uppercase lock (the mode is restored), so say so in words.
+        // A long press always ends in English and its point is the uppercase lock, so say so in words.
         let text = change.reason == .capsLockLongPress
             ? (change.uppercaseLock ? "대문자 고정 켬" : "대문자 고정 끔")
             : title

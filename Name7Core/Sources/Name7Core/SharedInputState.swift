@@ -72,12 +72,20 @@ public final class SharedInputState {
         notify(.capsLockTap)
     }
 
+    /// Undoes the pending tap's toggle, then a press that began in Korean ends in English with the
+    /// uppercase lock on, and one that began in English toggles the lock and stays English.
     func capsLockLongPress() {
         if tapAwaitingLongPress {
             setMode(mode.toggled)
             tapAwaitingLongPress = false
         }
-        uppercaseLock.toggle()
+        switch mode {
+        case .korean:
+            setMode(.english)
+            uppercaseLock = true
+        case .english:
+            uppercaseLock.toggle()
+        }
         notify(.capsLockLongPress)
     }
 
