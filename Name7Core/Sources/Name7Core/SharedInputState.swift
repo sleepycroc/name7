@@ -49,8 +49,9 @@ public final class SharedInputState {
     private let defaults: UserDefaults
     private var observers: [Int: (StateChange) -> Void] = [:]
     private var nextObserverID = 0
-    /// True between a tap and the end of its press, so a long press can undo exactly that toggle.
-    private var tapAwaitingLongPress = false
+    /// The uppercase lock before the pending tap, kept between a tap and the end of its press so a
+    /// long press can undo exactly that tap; nil when no tap is pending.
+    private var lockBeforePendingTap: Bool?
 
     public init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -66,18 +67,22 @@ public final class SharedInputState {
         return ObservationToken { [weak self] in self?.observers[id] = nil }
     }
 
+    /// Switching the language always turns the uppercase lock off.
     func capsLockTap() {
+        lockBeforePendingTap = uppercaseLock
         setMode(mode.toggled)
-        tapAwaitingLongPress = true
+        uppercaseLock = false
         notify(.capsLockTap)
     }
 
-    /// Undoes the pending tap's toggle, then a press that began in Korean ends in English with the
-    /// uppercase lock on, and one that began in English toggles the lock and stays English.
+    /// Undoes the pending tap (its mode toggle and its lock reset), then a press that began in Korean
+    /// ends in English with the uppercase lock on, and one that began in English toggles the lock and
+    /// stays English.
     func capsLockLongPress() {
-        if tapAwaitingLongPress {
+        if let lock = lockBeforePendingTap {
             setMode(mode.toggled)
-            tapAwaitingLongPress = false
+            uppercaseLock = lock
+            lockBeforePendingTap = nil
         }
         switch mode {
         case .korean:
@@ -91,7 +96,7 @@ public final class SharedInputState {
 
     /// Any other input ends the Caps Lock press, so a later long press cannot undo an old tap.
     func endCapsLockPress() {
-        tapAwaitingLongPress = false
+        lockBeforePendingTap = nil
     }
 
     private func setMode(_ newMode: InputMode) {

@@ -87,7 +87,7 @@ private struct Fixture {
         StateChange(mode: .korean, uppercaseLock: false, reason: .restored),
         StateChange(mode: .english, uppercaseLock: false, reason: .capsLockTap),
         StateChange(mode: .english, uppercaseLock: true, reason: .capsLockLongPress),
-        StateChange(mode: .korean, uppercaseLock: true, reason: .capsLockTap),
+        StateChange(mode: .korean, uppercaseLock: false, reason: .capsLockTap),
         StateChange(mode: .english, uppercaseLock: false, reason: .capsLockLongPress),
     ])
     token.cancel()
@@ -100,13 +100,45 @@ private struct Fixture {
     #expect(fixture.state.mode == .english)
     #expect(fixture.state.uppercaseLock)
 
-    // The lock survives a tap back to Korean; a long press there keeps it on instead of toggling it off.
+    // A long press whose tap was already ended by a key still starts from Korean and turns the lock on.
     _ = fixture.engine.handle(.capsLockTap)
     _ = fixture.engine.handle(letter("r"))
     #expect(fixture.state.mode == .korean)
+    #expect(!fixture.state.uppercaseLock)
     _ = fixture.engine.handle(.capsLockLongPress)
     #expect(fixture.state.mode == .english)
     #expect(fixture.state.uppercaseLock)
+}
+
+@Test func aTapThatSwitchesTheLanguageTurnsTheUppercaseLockOff() {
+    var fixture = Fixture(mode: .english)
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.uppercaseLock)
+    #expect(fixture.engine.handle(letter("a")) == EngineOutput(insert: "A"))
+
+    _ = fixture.engine.handle(.capsLockTap)
+    #expect(fixture.state.mode == .korean)
+    #expect(!fixture.state.uppercaseLock)
+
+    _ = fixture.engine.handle(.capsLockTap)
+    #expect(fixture.state.mode == .english)
+    #expect(!fixture.state.uppercaseLock)
+    #expect(fixture.type("abc").map(\.insert).joined() == "abc")
+}
+
+@Test func englishLongPressTogglesTheLockItHadBeforeItsOwnTap() {
+    var fixture = Fixture(mode: .english)
+    _ = fixture.engine.handle(.capsLockTap)
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.mode == .english)
+    #expect(fixture.state.uppercaseLock)
+
+    // The tap clears the lock, but the long press undoes that before toggling, so the lock goes off.
+    _ = fixture.engine.handle(.capsLockTap)
+    #expect(!fixture.state.uppercaseLock)
+    _ = fixture.engine.handle(.capsLockLongPress)
+    #expect(fixture.state.mode == .english)
+    #expect(!fixture.state.uppercaseLock)
 }
 
 @Test func longPressWithoutAPendingTapOnlyTogglesUppercaseLock() {
