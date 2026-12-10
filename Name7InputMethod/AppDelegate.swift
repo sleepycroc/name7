@@ -5,6 +5,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         InputRuntime.shared.start()
         IndicatorController.start(runtime: .shared)
         LongPressMonitor.start(runtime: .shared)
-        CapsLockWatcher.start()
     }
 }
