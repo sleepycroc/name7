@@ -61,34 +61,7 @@
 				<key>tsInputModeScriptKey</key>
 				<string>smKorean</string>
 				<key>tsInputModeMenuIconFileKey</key>
-				<string>InputModeKorean.tiff</string>
-				<key>tsInputModeAlternateMenuIconFileKey</key>
-				<string>InputModeKorean.tiff</string>
-				<key>TISIconIsTemplate</key>
-				<true/>
-				<key>tsInputModeIsVisibleKey</key>
-				<true/>
-				<key>tsInputModePrimaryInScriptKey</key>
-				<true/>
-				<key>tsInputModeDefaultStateKey</key>
-				<true/>
-			</dict>
-			<key>io.github.sleepycroc.inputmethod.name7.english</key>
-			<dict>
-				<key>TISInputSourceID</key>
-				<string>io.github.sleepycroc.inputmethod.name7.english</string>
-				<key>TISIntendedLanguage</key>
-				<string>en</string>
-				<key>tsInputModeCharacterRepertoireKey</key>
-				<array>
-					<string>Latn</string>
-				</array>
-				<key>tsInputModeScriptKey</key>
-				<string>smRoman</string>
-				<key>tsInputModeMenuIconFileKey</key>
-				<string>InputModeEnglish.tiff</string>
-				<key>tsInputModeAlternateMenuIconFileKey</key>
-				<string>InputModeEnglish.tiff</string>
+				<string>InputModeIcon.tiff</string>
 				<key>TISIconIsTemplate</key>
 				<true/>
 				<key>tsInputModeIsVisibleKey</key>
@@ -102,7 +75,6 @@
 		<key>tsVisibleInputModeOrderedArrayKey</key>
 		<array>
 			<string>io.github.sleepycroc.inputmethod.name7.korean</string>
-			<string>io.github.sleepycroc.inputmethod.name7.english</string>
 		</array>
 	</dict>
 </dict>

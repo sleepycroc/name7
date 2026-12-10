@@ -1,20 +1,10 @@
 import Foundation
 
-/// The languages name7 types. Each case is one input mode of the input method: its identifier is the
-/// mode's `TISInputSourceID` in the IME's Info.plist, which also gives it its menu name and icon, so
-/// a new language is a new case plus its plist mode, strings, icon and engine branch.
+/// The languages name7 types, all inside its one input mode. name7's menu bar item lists them, so a
+/// new language is a new case plus its name in that menu and its branch in `KeyEngine`.
 public enum InputMode: String, CaseIterable, Sendable {
     case korean
     case english
-
-    /// The input source identifier of this mode, `<bundle identifier>.<raw value>`.
-    public var identifier: String { InputMethodIdentity.bundleIdentifier + "." + rawValue }
-
-    /// The mode whose input source identifier is `identifier`; nil for any other source.
-    public init?(identifier: String) {
-        guard let mode = Self.allCases.first(where: { $0.identifier == identifier }) else { return nil }
-        self = mode
-    }
 
     var toggled: InputMode { self == .korean ? .english : .korean }
 }
@@ -23,8 +13,8 @@ public struct StateChange: Equatable, Sendable {
     public enum Reason: Sendable {
         case capsLockTap
         case capsLockLongPress
-        /// The user picked the mode in the input menu.
-        case inputMenu
+        /// The user picked the mode in name7's menu.
+        case menuPick
         case restored
     }
 
@@ -108,16 +98,14 @@ public final class SharedInputState {
         notify(.capsLockLongPress)
     }
 
-    /// Switches to `newMode` picked in the input menu. Picking the current mode changes nothing, not
-    /// even a pending tap, and notifies no one, so the menu echoing a switch name7 made itself between
-    /// a press and its release cannot break a long press. Like a tap, switching the language turns the
-    /// uppercase lock off.
+    /// Switches to `newMode` picked in name7's menu; picking the current mode changes nothing and
+    /// notifies no one. Like a tap, switching the language turns the uppercase lock off.
     func select(_ newMode: InputMode) {
         guard newMode != mode else { return }
         lockBeforePendingTap = nil
         setMode(newMode)
         uppercaseLock = false
-        notify(.inputMenu)
+        notify(.menuPick)
     }
 
     /// Any other input ends the Caps Lock press, so a later long press cannot undo an old tap.

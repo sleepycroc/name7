@@ -17,7 +17,7 @@ public enum EngineEvent: Equatable, Sendable {
     case key(keyCode: UInt16, characters: String, modifiers: KeyModifiers)
     case capsLockTap
     case capsLockLongPress
-    /// The user picked `mode` in the input menu.
+    /// The user picked `mode` in name7's menu.
     case selectMode(InputMode)
     /// Click, focus loss, app switch or deactivation.
     case commit
