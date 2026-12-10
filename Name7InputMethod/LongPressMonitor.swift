@@ -5,24 +5,39 @@ import Name7Core
 /// The opt-in long-press uppercase lock. While the menu option is on and Input Monitoring is
 /// granted, an IOHIDManager reports Caps Lock press and release times, and a long press sends
 /// `.capsLockLongPress`. With the option off no IOHID access call runs, so no prompt appears.
+/// With the option on but access missing (a rebuild changes the ad-hoc signature and macOS drops
+/// the grant), the item says so and opens the Input Monitoring settings; access is checked again
+/// whenever the user switches apps, so the monitor starts once the grant is back.
 @MainActor
 final class LongPressMonitor: NSObject {
     static let enabledKey = "longPressUppercaseLock"
     private static var shared: LongPressMonitor?
+    private static let title = "길게 눌러 대문자 고정"
+    private static let missingAccessTitle = "길게 눌러 대문자 고정 (입력 모니터링 허용 필요)"
+    private static let inputMonitoringSettings = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+    )!
 
     private let runtime: InputRuntime
     private let defaults = UserDefaults.standard
     private let item = NSMenuItem(
-        title: "길게 눌러 대문자 고정", action: #selector(Name7InputController.toggleLongPressUppercaseLock(_:)), keyEquivalent: ""
+        title: LongPressMonitor.title, action: #selector(Name7InputController.toggleLongPressUppercaseLock(_:)), keyEquivalent: ""
     )
     private var manager: IOHIDManager?
     private var classifier = CapsPressClassifier()
+    private var accessMissing = false
+    private var appActivationObserver: NSObjectProtocol?
 
     static func start(runtime: InputRuntime) {
         let monitor = LongPressMonitor(runtime: runtime)
         shared = monitor
         runtime.menu.addItem(monitor.item)
         monitor.applyOption()
+        monitor.appActivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { LongPressMonitor.shared?.applyOption() }
+        }
     }
 
     private init(runtime: InputRuntime) {
@@ -39,6 +54,14 @@ final class LongPressMonitor: NSObject {
     }
 
     private func toggle() {
+        if isEnabled {
+            applyOption()
+            if accessMissing {
+                Log.capsLock.notice("opening Input Monitoring settings")
+                NSWorkspace.shared.open(Self.inputMonitoringSettings)
+                return
+            }
+        }
         isEnabled.toggle()
         Log.capsLock.notice("long press option \(self.isEnabled ? "on" : "off", privacy: .public)")
         guard isEnabled else {
@@ -58,18 +81,29 @@ final class LongPressMonitor: NSObject {
         applyOption()
     }
 
+    /// Starts or stops the manager to match the option and the current access, and shows a missing grant.
     private func applyOption() {
         item.state = isEnabled ? .on : .off
         guard isEnabled else {
             stopManager()
+            showAccessMissing(false)
             Log.capsLock.notice("long press option off; HID untouched")
             return
         }
-        guard manager == nil else { return }
         let access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
+        let granted = access == kIOHIDAccessTypeGranted
         Log.capsLock.notice("IOHIDCheckAccess(ListenEvent) = \(access.rawValue, privacy: .public)")
-        guard access == kIOHIDAccessTypeGranted else { return }
-        startManager()
+        showAccessMissing(!granted)
+        if granted {
+            if manager == nil { startManager() }
+        } else {
+            stopManager()
+        }
+    }
+
+    private func showAccessMissing(_ missing: Bool) {
+        accessMissing = missing
+        item.title = missing ? Self.missingAccessTitle : Self.title
     }
 
     private func startManager() {
