@@ -84,6 +84,17 @@ Measured in #6 on macOS 26.6 in TextEdit (before the #20 press-edge rule). Each 
 
 Strategy (a) leaves the lock ON half the time, so text typed into fields that bypass the IME (password fields) comes out uppercase. Strategy (b) as specified drops a tap that lands before the previous reset has taken effect: that tap turns the lock off instead of on. The chosen rule counts that tap too and still keeps the lock off.
 
+### Lock watcher for fields that bypass the IME (#27)
+
+macOS bypasses input methods while secure event input is on (Safari password fields and the like), so a Caps Lock tap there never reaches the IME, the system lock stays on and the field gets uppercase letters. `CapsLockWatcher` (started from `AppDelegate`, its own `SystemCapsLock` connection) reads `IOHIDGetModifierLockState` every 50 ms on a main-queue timer (no permission prompt) and turns the lock off whenever `CapsLockWatchPolicy` (Name7Core) says name7 is the user's input source.
+
+- With another input source selected, the lock is left alone, so Caps Lock keeps its usual meaning there.
+- The current source is read with `TISCopyCurrentKeyboardInputSource` only while the lock is on, and on every `kTISNotifySelectedKeyboardInputSourceChanged`. Under secure input (`IsSecureEventInputEnabled`) the current source can be a forced ASCII layout, so a non-name7 source seen while secure input is on never overrides the selection seen outside it.
+- The watcher never changes the language mode: it cannot tell which field the press was meant for. In fields the IME does receive, the tap path above still toggles the mode; the watcher only races the IME's own reset, which is harmless because the tap is classified by the physical key state, not the lock.
+- Each release logs `watcher released system lock secure=<bool>` in the `capslock` category.
+- Cost measured on an M3 Max (macOS 26.6): `IOHIDGetModifierLockState` 0.6 us per call, `TISCopyCurrentKeyboardInputSource` 19 us, `IsSecureEventInputEnabled` under 0.01 us; the timer wakeups dominate. The watcher code alone in a host process used 0.07 s of CPU over 30 s (about 0.2% of a core; `ps`/`top` showed 0.0-0.1%).
+- The long-press HID monitor does not clear the lock itself; the watcher covers secure input with or without Input Monitoring access.
+
 ## Long-press uppercase lock (F, chosen in #8)
 
 The input menu item "길게 눌러 대문자 고정" (`LongPressMonitor`, off by default, stored as `longPressUppercaseLock` in the IME's defaults) turns the feature on. While it is off, no IOHID access call runs, so the Input Monitoring prompt never appears. Turning it on calls `IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)`. While it is on and access is granted, an `IOHIDManager` on the main run loop receives only the keyboard Caps Lock usage, and `CapsPressClassifier` turns each press/release pair into `.tap` or `.longPress` using the HID timestamps.
