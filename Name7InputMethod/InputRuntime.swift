@@ -12,6 +12,7 @@ final class InputRuntime {
     let menu = NSMenu()
 
     private let systemCapsLock = SystemCapsLock()
+    private var capsLockPresses = CapsLockPressFilter()
     private var stateObservation: ObservationToken?
 
     func start() {
@@ -51,12 +52,17 @@ final class InputRuntime {
     /// needs no permission, so only the press edge of a tap counts, whichever way the system lock went.
     /// The lock is turned off after every edge so it never uppercases text that bypasses the IME;
     /// the system reports that reset with keyCode 255, so it never counts as a tap.
-    func capsLockKeyChanged(lockOn: Bool) -> CapsLockEdge {
+    /// Some apps (VS Code) deliver the same event twice, possibly to two controllers, so a press
+    /// already counted is recognized here, in the one runtime, by the event's own identity.
+    /// Returns whether the event is a new tap.
+    func capsLockKeyChanged(_ event: CapsLockEvent, lockOn: Bool) -> Bool {
         let keyIsDown = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(CapsLockEdge.capsLockKeyCode))
-        let edge = CapsLockEdge(keyCode: CapsLockEdge.capsLockKeyCode, keyIsDown: keyIsDown)
+        let edge = CapsLockEdge(keyCode: event.keyCode, keyIsDown: keyIsDown)
+        let isTap = capsLockPresses.isNewTap(edge, event)
         systemCapsLock.turnOff()
-        Log.capsLock.notice("capslock event lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(edge == .press ? "tap" : "ignored", privacy: .public)")
-        return edge
+        let verdict = isTap ? "tap" : edge == .press ? "duplicate" : "ignored"
+        Log.capsLock.notice("capslock event t=\(event.timestamp, format: .fixed(precision: 6), privacy: .public) lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(verdict, privacy: .public)")
+        return isTap
     }
 
     /// Turns the system lock off when something other than a tap turned it on.
