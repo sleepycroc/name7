@@ -20,6 +20,16 @@ xcodebuild -project name7.xcodeproj -scheme name7 -configuration Debug -derivedD
 설치된 Xcode 중 26 이상의 가장 새 버전을 골라 위의 두 명령(`swift test`, `xcodebuild ... build`)을 그대로 실행하고, 둘 다 통과해야 `macOS build and test` 체크가 초록색이 된다.
 같은 브랜치에 새 커밋이 올라오면 진행 중인 실행은 취소된다. 액션은 커밋 SHA로 고정한다.
 
+## 사용법
+
+- **Caps Lock을 짧게 누르면** 한/영이 바뀐다. 누른 바로 다음 글자부터 새 언어로 들어가고, 한 번 누르면 정확히 한 번 바뀐다. 조합 중인 글자는 먼저 확정된다.
+- 영어 대문자는 Shift로 친다. Caps Lock은 대문자를 만들지 않는다.
+- 메뉴 막대에 현재 모드(`한` / `A`)가 보이고, 바뀔 때마다 커서 아래에 잠깐 팝업이 뜬다.
+- 한/영 상태는 모든 앱에서 같고, 마지막 상태를 이어 쓴다.
+- 한글은 표준 두벌식이다. 백스페이스는 조합 중이면 자모 단위로 지운다. ⌘·⌃ 단축키는 한글 모드에서도 그대로 동작한다.
+- 비밀번호 칸에서는 macOS가 입력기를 건너뛰므로 영어로 쳐지는 게 정상이다.
+- 실제 앱에서 확인한 결과는 [docs/v1-acceptance.md](docs/v1-acceptance.md)에 있다.
+
 ## 설치와 제거
 
 1. `name7.app`을 연다.
