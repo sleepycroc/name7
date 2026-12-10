@@ -135,17 +135,35 @@ final class LongPressMonitor: NSObject {
         IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         self.manager = nil
         classifier = CapsPressClassifier()
+        runtime.capsLockHeld = false
         Log.capsLock.notice("long press monitor stopped")
     }
 
+    /// The long press happens once the hold reaches the threshold while the key is still down, so its
+    /// switch and popup come then; a release before that ends a tap. While the key is down the
+    /// indicator holds back the tap's display, so a press that becomes a long press never shows the
+    /// language it undoes.
     private func capsLockChanged(pressed: Bool, at time: TimeInterval) {
         guard !pressed else {
             classifier.press(at: time)
+            runtime.capsLockHeld = true
+            Log.capsLock.notice("hid press")
+            DispatchQueue.main.asyncAfter(deadline: .now() + classifier.threshold) {
+                MainActor.assumeIsolated { LongPressMonitor.shared?.thresholdReached(ofPressAt: time) }
+            }
             return
         }
         let press = classifier.release(at: time)
         Log.capsLock.notice("hid release \(String(describing: press), privacy: .public)")
-        guard press == .longPress else { return }
+        if press == .longPress {
+            runtime.send(.capsLockLongPress)
+        }
+        runtime.capsLockHeld = false
+    }
+
+    private func thresholdReached(ofPressAt time: TimeInterval) {
+        guard classifier.reachedThreshold(ofPressAt: time) else { return }
+        Log.capsLock.notice("hid hold reached the threshold")
         runtime.send(.capsLockLongPress)
     }
 

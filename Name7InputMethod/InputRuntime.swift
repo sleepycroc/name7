@@ -12,6 +12,15 @@ final class InputRuntime {
     weak var activeController: Name7InputController?
     let menu = NSMenu()
 
+    /// True while the long-press monitor sees the Caps Lock key down. The indicator waits for the
+    /// release before showing a tap, and `capsLockReleased` tells it the key went up.
+    var capsLockHeld = false {
+        didSet {
+            if oldValue, !capsLockHeld { capsLockReleased?() }
+        }
+    }
+    var capsLockReleased: (() -> Void)?
+
     private let systemCapsLock = SystemCapsLock()
     private var capsLockPresses = CapsLockPressFilter()
     private var stateObservation: ObservationToken?
