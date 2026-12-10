@@ -43,11 +43,16 @@ final class InputRuntime {
     }
 
     /// The engine state decides the language; after a Caps Lock switch the input menu is told to show
-    /// the matching mode, so its icon and name follow. A menu pick already shows there.
+    /// the matching mode, so its icon and name follow. A menu pick already shows there. The change is
+    /// reported while the engine is still handling the event, and a client that answered `selectMode`
+    /// with `setValue` right away would re-enter the engine, so the call waits for the next main-queue turn.
     private func showInInputMenu(_ change: StateChange) {
         switch change.reason {
         case .capsLockTap, .capsLockLongPress:
-            activeController?.activeClient?.selectMode(change.mode.identifier)
+            let identifier = change.mode.identifier
+            DispatchQueue.main.async { [weak self] in
+                self?.activeController?.activeClient?.selectMode(identifier)
+            }
         case .inputMenu, .restored:
             break
         }
