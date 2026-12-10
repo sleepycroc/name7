@@ -48,8 +48,8 @@ final class InputRuntime {
         return rect == .zero ? nil : rect
     }
 
-    /// Classifies a Caps Lock key (keyCode 57) flagsChanged event by the physical key state, which
-    /// needs no permission, so only the press edge of a tap counts, whichever way the system lock went.
+    /// Classifies a Caps Lock key (keyCode 57) flagsChanged event by the key state at handling time,
+    /// which needs no permission and follows the lock, so only the press edge of a tap counts.
     /// The lock is turned off after every edge so it never uppercases text that bypasses the IME;
     /// the system reports that reset with keyCode 255, so it never counts as a tap.
     /// VS Code hands the IME a copy of each press, so a press that reads the same HID flagsChanged
