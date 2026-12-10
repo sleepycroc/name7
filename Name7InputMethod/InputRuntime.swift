@@ -54,15 +54,15 @@ final class InputRuntime {
     /// the system reports that reset with keyCode 255, so it never counts as a tap.
     /// VS Code hands the IME a copy of each press, so a press that reads the same HID flagsChanged
     /// counter as the last counted tap is dropped (see `CapsLockPressFilter`).
-    /// Returns whether the event is a new tap. `source` names the event's origin in the log line.
-    func capsLockKeyChanged(timestamp: TimeInterval, lockOn: Bool, source: String) -> Bool {
+    /// Returns whether the event is a new tap.
+    func capsLockKeyChanged(timestamp: TimeInterval, lockOn: Bool) -> Bool {
         let keyIsDown = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(CapsLockEdge.capsLockKeyCode))
         let hidCounter = Self.hidFlagsChangedCounter()
         let edge = CapsLockEdge(keyCode: CapsLockEdge.capsLockKeyCode, keyIsDown: keyIsDown)
         let isTap = capsLockPresses.isNewTap(edge, hidCounter: hidCounter)
         systemCapsLock.turnOff()
         let verdict = isTap ? "tap" : edge == .press ? "duplicate" : "ignored"
-        Log.capsLock.notice("capslock event t=\(timestamp, format: .fixed(precision: 6), privacy: .public) hid=\(hidCounter, privacy: .public) lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(verdict, privacy: .public) \(source, privacy: .public)")
+        Log.capsLock.notice("capslock event t=\(timestamp, format: .fixed(precision: 6), privacy: .public) hid=\(hidCounter, privacy: .public) lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(verdict, privacy: .public)")
         return isTap
     }
 
