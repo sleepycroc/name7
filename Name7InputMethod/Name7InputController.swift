@@ -80,11 +80,9 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
             Log.key.debug("key down code=\(keyCode, privacy: .public) t=\(timestamp, format: .fixed(precision: 6), privacy: .public)")
             return apply(.key(keyCode: keyCode, characters: characters, modifiers: KeyModifiers(flags)), to: client)
         case .flagsChanged where keyCode == CapsLockEdge.capsLockKeyCode:
-            let context = "ctl=\(String(UInt(bitPattern: ObjectIdentifier(self).hashValue), radix: 16)) "
-                + "cid=\(client?.uniqueClientIdentifierString() ?? "nil")"
-            let event = CapsLockEvent(timestamp: timestamp, keyCode: keyCode, flags: flags.rawValue, origin: context)
-            let source = "\(context) client=\(client?.bundleIdentifier() ?? "nil") \(origin)"
-            if InputRuntime.shared.capsLockKeyChanged(event, lockOn: flags.contains(.capsLock), source: source) {
+            let source = "ctl=\(String(UInt(bitPattern: ObjectIdentifier(self).hashValue), radix: 16)) "
+                + "cid=\(client?.uniqueClientIdentifierString() ?? "nil") client=\(client?.bundleIdentifier() ?? "nil") \(origin)"
+            if InputRuntime.shared.capsLockKeyChanged(timestamp: timestamp, lockOn: flags.contains(.capsLock), source: source) {
                 apply(.capsLockTap, to: client)
             }
             return true
@@ -93,6 +91,9 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
             return false
         case .flagsChanged:
             // Shift and the other modifiers must reach the app untouched; they never reach the engine.
+            if keyCode == SystemCapsLock.resetKeyCode {
+                InputRuntime.shared.capsLockResetSeen(timestamp: timestamp)
+            }
             if flags.contains(.capsLock) {
                 InputRuntime.shared.releaseSystemCapsLock()
             }

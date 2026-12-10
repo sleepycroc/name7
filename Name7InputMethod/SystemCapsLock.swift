@@ -4,6 +4,9 @@ import IOKit.hidsystem
 /// The system Caps Lock lock, set through the IOHIDSystem parameter connection,
 /// which needs no permission prompt.
 struct SystemCapsLock {
+    /// macOS reports a lock change made through IOKit as a `flagsChanged` event with this key code.
+    static let resetKeyCode: UInt16 = 255
+
     private let connection: io_connect_t
 
     init() {
