@@ -1,7 +1,8 @@
 import AppKit
 import Name7Core
 
-/// Shows the current mode as `한` / `A` in the menu bar and, on every switch, briefly next to the caret.
+/// Shows the current mode briefly next to the caret on every switch. The input menu's mode icon shows
+/// the language in the menu bar, so name7's own status item appears only while the uppercase lock is on.
 @MainActor
 final class IndicatorController {
     private static var current: IndicatorController?
@@ -25,6 +26,7 @@ final class IndicatorController {
     private func show(_ change: StateChange) {
         let title = change.mode == .korean ? "한" : (change.uppercaseLock ? "A⇪" : "A")
         statusItem.button?.title = title
+        statusItem.isVisible = change.uppercaseLock
         guard change.reason != .restored else { return }
         let caret = runtime.caretRect() ?? NSRect(origin: NSEvent.mouseLocation, size: .zero)
         // A long press always ends in English and its point is the uppercase lock, so say so in words.

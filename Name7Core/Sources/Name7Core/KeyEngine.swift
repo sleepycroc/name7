@@ -17,6 +17,8 @@ public enum EngineEvent: Equatable, Sendable {
     case key(keyCode: UInt16, characters: String, modifiers: KeyModifiers)
     case capsLockTap
     case capsLockLongPress
+    /// The user picked `mode` in the input menu.
+    case selectMode(InputMode)
     /// Click, focus loss, app switch or deactivation.
     case commit
 }
@@ -55,6 +57,10 @@ public struct KeyEngine {
         case .capsLockLongPress:
             let committed = composer.flush()
             state.capsLockLongPress()
+            return EngineOutput(insert: committed)
+        case let .selectMode(mode):
+            let committed = composer.flush()
+            state.select(mode)
             return EngineOutput(insert: committed)
         case .commit:
             state.endCapsLockPress()

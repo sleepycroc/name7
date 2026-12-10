@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import InputMethodKit
 import Name7Core
 
@@ -56,6 +57,21 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
         MainActor.assumeIsolated {
             guard !isApplying else { return }
             apply(.commit, to: client)
+        }
+    }
+
+    /// The system reports the input mode picked in the input menu, and echoes every `selectMode` name7
+    /// makes itself; the engine ignores a pick of the current mode.
+    override func setValue(_ value: Any!, forTag tag: Int, client sender: Any!) {
+        guard tag == kTextServiceInputModePropertyTag, let identifier = value as? String else {
+            super.setValue(value, forTag: tag, client: sender)
+            return
+        }
+        nonisolated(unsafe) let client = sender as? IMKTextInput
+        MainActor.assumeIsolated {
+            Log.capsLock.notice("input menu mode \(identifier, privacy: .public)")
+            guard let mode = InputMode(identifier: identifier) else { return }
+            apply(.selectMode(mode), to: client)
         }
     }
 

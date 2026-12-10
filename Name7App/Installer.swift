@@ -82,7 +82,7 @@ final class Installer {
                 bundleVersionMatches: status.bundleInstalled
                     && fileManager.contentsEqual(atPath: embeddedURL.path, andPath: installedURL.path)
             )
-            if currentSourceID != InputMethodIdentity.inputModeIdentifier, !currentSourceID.isEmpty {
+            if InputMode(identifier: currentSourceID) == nil, !currentSourceID.isEmpty {
                 UserDefaults.standard.set(currentSourceID, forKey: previousSourceKey)
             }
             for step in plan.steps {
@@ -90,6 +90,7 @@ final class Installer {
                 case .copy:
                     try copyBundle(from: embeddedURL)
                     terminateRunningInputMethod()
+                    refreshSystemInputSourceCaches()
                 case .register: try run(.register, installedURL.path)
                 case .enable: try run(.enable)
                 }
@@ -99,8 +100,8 @@ final class Installer {
                 message = failure
             } else {
                 message = plan.steps.isEmpty
-                    ? "이미 설치되어 있습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
-                    : "설치했습니다. 아래 안내대로 입력 메뉴에서 name7을 고르세요."
+                    ? "이미 설치되어 있습니다. 아래 안내대로 입력 메뉴에서 name7의 한국어나 영어를 고르세요."
+                    : "설치했습니다. 아래 안내대로 입력 메뉴에서 name7의 한국어나 영어를 고르세요."
             }
         } catch {
             message = error.localizedDescription
@@ -111,7 +112,7 @@ final class Installer {
     func remove() {
         refresh()
         var restoreFailure: String?
-        if currentSourceID == InputMethodIdentity.inputModeIdentifier,
+        if InputMode(identifier: currentSourceID) != nil,
            let fallback = InstallPlan.sourceToRestore(
                saved: UserDefaults.standard.string(forKey: previousSourceKey),
                selectable: selectableSourceIDs
@@ -191,6 +192,23 @@ final class Installer {
             try fileManager.moveItem(at: stagedURL, to: installedURL)
         }
         try? fileManager.removeItem(at: staging)
+    }
+
+    /// macOS caches the names and icons of input modes. The menu-bar input menu (TextInputMenuAgent)
+    /// keeps them until it restarts, and launchd relaunches it at once. The Keyboard settings pane reads a
+    /// per-app cache built the first time it ran, so a mode a new bundle adds is missing from its add
+    /// sheet until that cache is removed; macOS rebuilds it the next time the pane opens.
+    private func refreshSystemInputSourceCaches() {
+        for agent in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextInputMenuAgent") {
+            agent.terminate()
+        }
+        var path = [CChar](repeating: 0, count: Int(PATH_MAX))
+        guard confstr(_CS_DARWIN_USER_CACHE_DIR, &path, path.count) > 0 else { return }
+        let keyboardPane = URL(fileURLWithFileSystemRepresentation: path, isDirectory: true, relativeTo: nil)
+            .appending(path: "com.apple.Keyboard-Settings.extension", directoryHint: .isDirectory)
+        for name in ["com.apple.IntlDataCache.le", "com.apple.IntlDataCache.le.kbdx"] {
+            try? fileManager.removeItem(at: keyboardPane.appending(path: name))
+        }
     }
 
     private func terminateRunningInputMethod() {
