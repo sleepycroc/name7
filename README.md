@@ -30,6 +30,14 @@ xcodebuild -project name7.xcodeproj -scheme name7 -configuration Debug -derivedD
 - 비밀번호 칸에서는 macOS가 입력기를 건너뛰므로 영어로 쳐지는 게 정상이다.
 - 실제 앱에서 확인한 결과는 [docs/v1-acceptance.md](docs/v1-acceptance.md)에 있다.
 
+### 입력 메뉴에서 name7이 회색일 때
+
+어떤 앱의 비밀번호 칸이 "보안 입력"을 켜 두면 macOS는 모든 앱에서 name7 같은 타사 입력기를 막는다. 보통은 비밀번호 칸을 벗어나면 바로 풀리지만, 계속 잡고 있는 앱도 있다.
+
+1. 비밀번호 칸이 있던 창을 앞으로 가져왔다가 다른 곳으로 넘어간다.
+2. 그래도 회색이면 그 앱을 닫는다.
+3. 그래도 안 되면 화면을 잠갔다가 바로 푼다.
+
 ## 설치와 제거
 
 1. `name7.app`을 연다.
