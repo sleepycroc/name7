@@ -52,8 +52,8 @@ final class InputRuntime {
     /// needs no permission, so only the press edge of a tap counts, whichever way the system lock went.
     /// The lock is turned off after every edge so it never uppercases text that bypasses the IME;
     /// the system reports that reset with keyCode 255, so it never counts as a tap.
-    /// Some apps (VS Code) deliver the same event twice, possibly to two controllers, so a press
-    /// already counted is recognized here, in the one runtime, by the event's own identity.
+    /// VS Code delivers a copy of each press through another input context, so copies are
+    /// recognized here, in the one runtime that sees every controller (see `CapsLockPressFilter`).
     /// Returns whether the event is a new tap.
     /// `source` names the controller, client and event origin in the log line.
     func capsLockKeyChanged(_ event: CapsLockEvent, lockOn: Bool, source: String) -> Bool {
