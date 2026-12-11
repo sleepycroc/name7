@@ -1,9 +1,9 @@
 import AppKit
 import Name7Core
 
-/// Shows the current language as `한` / `A` / `A⇪` in name7's menu bar item and, on every switch, briefly
-/// next to the caret. The item carries name7's menu: the languages to pick from, then the options other
-/// features add. Caps Lock never switches the macOS input source, so the item, not the input menu, is
+/// Shows the current language as `한` / `A` / `A⇪` (or the label style picked in settings) in name7's menu
+/// bar item and, on every switch, briefly next to the caret. The item carries name7's menu: the languages
+/// to pick from, the options other features add, then "설정…". Caps Lock never switches the macOS input source, so the item, not the input menu, is
 /// where the language shows; it is visible only while name7 is the selected input source.
 @MainActor
 final class IndicatorController: NSObject {
@@ -16,10 +16,21 @@ final class IndicatorController: NSObject {
     /// A tap that happened while the Caps Lock key is still down; shown at the release unless a long
     /// press replaces it first.
     private var heldTap: StateChange?
+    /// The change the item shows, so a new label style can re-title it.
+    private var shownChange: StateChange?
     private var stateObservation: ObservationToken?
 
     static func start(runtime: InputRuntime) {
         current = IndicatorController(runtime: runtime)
+    }
+
+    /// Ends name7's menu with "설정…"; called once every feature has added its options.
+    static func addSettingsItem() {
+        guard let current else { return }
+        let item = NSMenuItem(title: "설정…", action: #selector(openSettings(_:)), keyEquivalent: "")
+        item.target = current
+        current.runtime.menu.addItem(.separator())
+        current.runtime.menu.addItem(item)
     }
 
     private init(runtime: InputRuntime) {
@@ -43,6 +54,10 @@ final class IndicatorController: NSObject {
         runtime.selectionChanged = { [weak self] in
             self?.showWhileSelected()
         }
+        runtime.observeSettings { [weak self] _ in
+            guard let self, let shownChange else { return }
+            statusItem.button?.title = title(of: shownChange)
+        }
         showWhileSelected()
     }
 
@@ -54,6 +69,28 @@ final class IndicatorController: NSObject {
     @objc private func pickLanguage(_ sender: NSMenuItem) {
         guard let mode = (sender.representedObject as? String).flatMap(InputMode.init(rawValue:)) else { return }
         runtime.send(.selectMode(mode))
+    }
+
+    /// Opens the build that recorded its path first, so the matching app opens when several Debug builds
+    /// exist, then whatever app has name7's bundle id.
+    @objc private func openSettings(_ sender: NSMenuItem) {
+        CFPreferencesAppSynchronize(SettingsDomain.suiteName as CFString)
+        let recorded = runtime.settingsStore.appPath.flatMap { path in
+            FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path, isDirectory: true) : nil
+        }
+        guard let url = recorded
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: SettingsDomain.appBundleIdentifier)
+        else {
+            Log.settings.error("name7 app not found")
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+            if let error {
+                Log.settings.error("opening the name7 app failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     private func stateChanged(_ change: StateChange) {
@@ -71,9 +108,14 @@ final class IndicatorController: NSObject {
         show(tap)
     }
 
+    private func title(of change: StateChange) -> String {
+        runtime.settings.languageLabel.title(for: change.mode, uppercaseLock: change.uppercaseLock)
+    }
+
     private func show(_ change: StateChange) {
-        let title = change.mode == .korean ? "한" : (change.uppercaseLock ? "A⇪" : "A")
-        statusItem.button?.title = title
+        let itemTitle = title(of: change)
+        shownChange = change
+        statusItem.button?.title = itemTitle
         for (mode, item) in languageItems {
             item.state = mode == change.mode ? .on : .off
         }
@@ -82,7 +124,7 @@ final class IndicatorController: NSObject {
         // A long press always ends in English and its point is the uppercase lock, so say so in words.
         let text = change.reason == .capsLockLongPress
             ? (change.uppercaseLock ? "대문자 고정 켬" : "대문자 고정 끔")
-            : title
+            : itemTitle
         popup.show(text, near: caret)
     }
 }

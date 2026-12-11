@@ -91,8 +91,28 @@ macOS bypasses every input method while secure event input is on (Safari passwor
 
 The item "길게 눌러 대문자 고정" in name7's menu bar menu (`LongPressMonitor`, off by default, stored as `longPressUppercaseLock` in the IME's defaults) turns the feature on. Since #42 it needs no permission: the Caps Lock hot key hands every press and release to `LongPressMonitor.capsLockKey(pressed:at:)` with the event times, and `CapsPressClassifier` turns each press/release pair into `.tap` or `.longPress`.
 
-- Threshold: 0.5 s (Gureum's value). Since #38 the long press is decided the moment the hold reaches it, while the key is still down: the press starts a main-queue timer, and when it fires `CapsPressClassifier.reachedThreshold(ofPressAt:)` turns the still-open press into a long press, so the switch and its popup come then; that press's release is ignored. A release before the timer ends a tap (a release found at or past the threshold, when the timer ran late, still counts as a long press). The timer logs `caps key hold reached the threshold`.
+- Threshold: 0.5 s by default (Gureum's value), set between 0.3 and 1.0 s in the app's 일반 pane (see Settings). Since #38 the long press is decided the moment the hold reaches it, while the key is still down: the press starts a main-queue timer, and when it fires `CapsPressClassifier.reachedThreshold(ofPressAt:)` turns the still-open press into a long press, so the switch and its popup come then; that press's release is ignored. A release before the timer ends a tap (a release found at or past the threshold, when the timer ran late, still counts as a long press). The timer logs `caps key hold reached the threshold`.
 - The tap itself still happens at the press, so typing after the press is never late. While the option sees the key down (`InputRuntime.capsLockHeld`), the indicator holds back the tap's display (menu bar item and popup) until the release; a long press replaces it. So a press that becomes a long press never shows the language it undoes: English with the lock on goes straight to "대문자 고정 끔" and `A` (#38).
 - A `.longPress` calls `InputRuntime.shared.send(.capsLockLongPress)`. The same press already produced exactly one `.capsLockTap`, and `SharedInputState` undoes that tap's mode toggle; then a press that began in Korean ends in English with `uppercaseLock` on, and one that began in English toggles `uppercaseLock` and stays English (#28). Every `.capsLockTap` turns `uppercaseLock` off (switching the language clears the lock, #28) and remembers the lock it had, so the long press first restores that lock with the mode; an English long press therefore still toggles the lock the user saw before the press. Any key or commit between the tap and the release ends the press, so the long press then only toggles `uppercaseLock`.
 - A repeated press restarts the open press, and a release without a press is ignored, so key repeats and duplicate reports never produce an extra long press.
 - The item targets `LongPressMonitor` itself (`toggleOption(_:)`); it moved from the input menu to name7's menu bar item in #36. Turning it off drops an open press.
+
+## Settings (#44)
+
+The settings live in the IME's defaults domain (`io.github.sleepycroc.inputmethod.name7`, `SettingsDomain.suiteName`), next to `lastInputMode`. `Settings` and `SettingsStore` (Name7Core) define them, so the app and the IME read the same keys, defaults and corrections; every default is the behavior before settings existed.
+
+| Key | Value | Default |
+|---|---|---|
+| `longPressUppercaseLock` | Bool | false |
+| `longPressThreshold` | seconds, clamped to 0.3...1.0; missing or non-finite reads as the default | 0.5 |
+| `languageLabel` | `hanA` (`한`/`A`), `gaA` (`가`/`A`), `koEn` (`KO`/`EN`); English gains `⇪` with the uppercase lock; an unknown value reads as the default | `hanA` |
+| `settingsAppPath` | the app's own path, written at every launch | - |
+| `capsLockKeyboardsSkipped` | keyboards whose Caps Lock name7 did not map (the user's own mapping or an unreadable list), written by the IME after every mapping | 0 |
+
+`SettingsStore.reset()` (모든 설정 초기화) removes the first three keys only; the last language, the app path and the Caps Lock status stay.
+
+Sync: whoever writes (the app on every edit, the IME when its menu toggles the long press or the skipped count changes) calls `CFPreferencesAppSynchronize` on the domain and then posts the distributed notification `io.github.sleepycroc.name7.settingsChanged` with `deliverImmediately`. Readers synchronize before they load, so cfprefsd's cache never hands back an old value. The IME has one observer (`InputRuntime`), which reloads and, when the values changed, tells its handlers: the indicator re-titles the menu bar item with the new label, and `LongPressMonitor` updates its checkmark and builds a new `CapsPressClassifier` when the threshold changes or the option is off (dropping an open press). The poster receives its own notification too; reloading equal values does nothing, and no handler posts.
+
+App: the window "name7" is a `NavigationSplitView` with the panes 일반 (`GeneralSettingsView`: long press and threshold, menu bar label, the Caps Lock notice shown while `capsLockKeyboardsSkipped > 0`, reset with a confirmation) and 설치 (the installer view); it opens on 설치 while `~/Library/Input Methods/Name7InputMethod.app` is missing. `SettingsModel` opens the domain with `UserDefaults(suiteName:)` (neither target is sandboxed) and reloads on the notification.
+
+"설정…", the last item of name7's menu after a separator, opens `settingsAppPath` when that path exists, else the app LaunchServices finds for `io.github.sleepycroc.name7`, and activates it. The path comes first because several Debug builds share the bundle id.

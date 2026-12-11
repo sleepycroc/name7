@@ -25,12 +25,25 @@ final class InputRuntime {
     private(set) var isSelected = false
     var selectionChanged: (() -> Void)?
 
+    /// The settings, shared with the name7 app through the defaults domain and the settings-changed
+    /// distributed notification; `observeSettings` handlers run after every change.
+    let settingsStore = SettingsStore(defaults: .standard)
+    private(set) var settings = Settings.defaults
+    private var settingsHandlers: [(Settings) -> Void] = []
+    private var settingsObservation: NSObjectProtocol?
+
     private let systemCapsLock = SystemCapsLock()
     private lazy var capsLockHotKey = CapsLockHotKey()
     private var stateObservation: ObservationToken?
     private var sourceObservation: NSObjectProtocol?
 
     func start() {
+        settings = settingsStore.load()
+        settingsObservation = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(SettingsDomain.changedNotification), object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { InputRuntime.shared.reloadSettings() }
+        }
         stateObservation = state.addObserver { [weak self] change in
             Log.capsLock.notice("mode \(change.mode.rawValue, privacy: .public) reason \(String(describing: change.reason), privacy: .public)")
             self?.syncSystemCapsLock()
@@ -89,8 +102,47 @@ final class InputRuntime {
     /// switches nothing; the next one arrives as F18.
     func unmappedCapsLockKeyPressed() {
         Log.capsLock.notice("unmapped caps lock key; mapping again")
-        systemCapsLock.mapCapsLockKey()
+        mapCapsLockKey()
         syncSystemCapsLock()
+    }
+
+    func observeSettings(_ handler: @escaping (Settings) -> Void) {
+        settingsHandlers.append(handler)
+    }
+
+    /// Applies `newSettings` here at once, then stores them and tells the app.
+    func save(_ newSettings: Settings) {
+        apply(newSettings)
+        settingsStore.save(newSettings)
+        Self.postSettingsChanged()
+    }
+
+    /// Every process gets the notification, this one included; reloading the same values changes nothing.
+    private func reloadSettings() {
+        CFPreferencesAppSynchronize(SettingsDomain.suiteName as CFString)
+        apply(settingsStore.load())
+    }
+
+    private func apply(_ newSettings: Settings) {
+        guard newSettings != settings else { return }
+        settings = newSettings
+        for handler in settingsHandlers { handler(newSettings) }
+    }
+
+    private static func postSettingsChanged() {
+        CFPreferencesAppSynchronize(SettingsDomain.suiteName as CFString)
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name(SettingsDomain.changedNotification), object: nil, userInfo: nil, deliverImmediately: true
+        )
+    }
+
+    /// Maps the Caps Lock key and records how many keyboards kept their own mapping, so the app can say so.
+    private func mapCapsLockKey() {
+        let skipped = systemCapsLock.mapCapsLockKey()
+        guard skipped != settingsStore.capsLockKeyboardsSkipped else { return }
+        Log.settings.notice("caps lock keyboards skipped: \(skipped, privacy: .public)")
+        settingsStore.capsLockKeyboardsSkipped = skipped
+        Self.postSettingsChanged()
     }
 
     /// The Caps Lock lock, and with it the key's light, is on exactly while name7 is selected with the
@@ -108,7 +160,7 @@ final class InputRuntime {
         let wasSelected = isSelected
         isSelected = bundleID == InputMethodIdentity.bundleIdentifier
         if isSelected {
-            systemCapsLock.mapCapsLockKey()
+            mapCapsLockKey()
             capsLockHotKey.register()
         } else {
             capsLockHotKey.unregister()

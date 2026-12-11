@@ -44,9 +44,12 @@ final class Installer {
     private var currentSourceID = ""
     private var selectableSourceIDs: [String] = []
 
-    private let fileManager = FileManager.default
-    private let installedURL = FileManager.default.homeDirectoryForCurrentUser
+    static let installedURL = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Input Methods/Name7InputMethod.app", directoryHint: .isDirectory)
+    static var isBundleInstalled: Bool { FileManager.default.fileExists(atPath: installedURL.path) }
+
+    private let fileManager = FileManager.default
+    private let installedURL = Installer.installedURL
     private let embeddedURL = Bundle.main.url(forResource: "Name7InputMethod", withExtension: "app")
     private let previousSourceKey = "previousInputSourceID"
 

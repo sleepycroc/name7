@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         InputRuntime.shared.start()
         IndicatorController.start(runtime: .shared)
         LongPressMonitor.start(runtime: .shared)
+        IndicatorController.addSettingsItem()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
