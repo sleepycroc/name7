@@ -2,18 +2,13 @@ import Foundation
 import IOKit
 import IOKit.hid
 import IOKit.hidsystem
+import Name7Core
 
-/// The system Caps Lock lock and the keyboards' own Caps Lock handling, set through the IOHIDSystem
-/// parameter connection and the HID event system's keyboard services, neither of which needs a
-/// permission prompt.
+/// The system Caps Lock lock (and its light) and the keyboards' Caps Lock key mapping, set through the
+/// IOHIDSystem parameter connection and the HID event system's keyboard services, neither of which
+/// needs a permission prompt.
 struct SystemCapsLock {
-    /// macOS reports a lock change made through IOKit as a `flagsChanged` event with this key code.
-    static let resetKeyCode: UInt16 = 255
-    /// The `CapsLockDelayOverride` value that hands the activation delay back to the system.
-    static let systemDelay = -1
-
-    private static let delayKey = "CapsLockDelayOverride"
-    private static let keyboardLockKey = "HIDCapsLockState"
+    private static let mappingKey = "UserKeyMapping"
 
     private let connection: io_connect_t
     /// Keyboard services stay valid only as long as the client that copied them.
@@ -39,28 +34,42 @@ struct SystemCapsLock {
         return state
     }
 
-    /// Turns the lock off in the system and in every keyboard. A keyboard keeps its own Caps Lock state,
-    /// and when the system reset lands after the key is already up, that state stays on and the next
-    /// press turns the lock on without any `flagsChanged` event.
-    func turnOff() {
-        let result = IOHIDSetModifierLockState(connection, Int32(kIOHIDCapsLockState), false)
+    func set(on: Bool) {
+        let result = IOHIDSetModifierLockState(connection, Int32(kIOHIDCapsLockState), on)
         if result != KERN_SUCCESS {
-            Log.capsLock.error("IOHIDSetModifierLockState(off) failed: \(result, privacy: .public)")
-        }
-        for keyboard in keyboards() where !IOHIDServiceClientSetProperty(keyboard, Self.keyboardLockKey as CFString, kCFBooleanFalse) {
-            Log.capsLock.error("HIDCapsLockState(off) failed")
+            Log.capsLock.error("IOHIDSetModifierLockState(\(on, privacy: .public)) failed: \(result, privacy: .public)")
         }
     }
 
-    /// The keyboards' Caps Lock activation delay override in milliseconds, nil while the system default applies.
-    var delayOverride: Int? {
-        keyboards().lazy.compactMap { IOHIDServiceClientCopyProperty($0, Self.delayKey as CFString) as? Int }.first
+    /// Adds name7's Caps Lock -> F18 entry to every keyboard; a keyboard whose Caps Lock the user
+    /// already maps keeps that mapping.
+    func mapCapsLockKey() {
+        for keyboard in keyboards() {
+            let mappings = mappings(of: keyboard)
+            guard let mapped = CapsLockKeyMapping.adding(to: mappings) else {
+                Log.capsLock.notice("caps lock key already mapped by the user; left alone")
+                continue
+            }
+            if mapped != mappings { setMappings(mapped, of: keyboard) }
+        }
     }
 
-    /// Sets the activation delay override on every keyboard; `systemDelay` restores the system default.
-    func setDelayOverride(_ milliseconds: Int) {
-        for keyboard in keyboards() where !IOHIDServiceClientSetProperty(keyboard, Self.delayKey as CFString, milliseconds as CFNumber) {
-            Log.capsLock.error("CapsLockDelayOverride(\(milliseconds, privacy: .public)) failed")
+    /// Removes name7's entry from every keyboard, keeping the user's own entries.
+    func unmapCapsLockKey() {
+        for keyboard in keyboards() {
+            let mappings = mappings(of: keyboard)
+            let unmapped = CapsLockKeyMapping.removing(from: mappings)
+            if unmapped != mappings { setMappings(unmapped, of: keyboard) }
+        }
+    }
+
+    private func mappings(of keyboard: IOHIDServiceClient) -> [CapsLockKeyMapping.Entry] {
+        IOHIDServiceClientCopyProperty(keyboard, Self.mappingKey as CFString) as? [CapsLockKeyMapping.Entry] ?? []
+    }
+
+    private func setMappings(_ mappings: [CapsLockKeyMapping.Entry], of keyboard: IOHIDServiceClient) {
+        if !IOHIDServiceClientSetProperty(keyboard, Self.mappingKey as CFString, mappings as CFArray) {
+            Log.capsLock.error("UserKeyMapping write failed")
         }
     }
 

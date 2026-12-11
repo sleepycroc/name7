@@ -1,6 +1,5 @@
 import AppKit
 import Carbon
-import CoreGraphics
 import Name7Core
 
 /// The single per-process owner of the shared input state, the active controller and name7's menu,
@@ -13,7 +12,7 @@ final class InputRuntime {
     weak var activeController: Name7InputController?
     let menu = NSMenu()
 
-    /// True while the long-press monitor sees the Caps Lock key down. The indicator waits for the
+    /// True while the long-press option sees the Caps Lock key down. The indicator waits for the
     /// release before showing a tap, and `capsLockReleased` tells it the key went up.
     var capsLockHeld = false {
         didSet {
@@ -26,18 +25,14 @@ final class InputRuntime {
     private(set) var isSelected = false
     var selectionChanged: (() -> Void)?
 
-    /// The keyboards' Caps Lock delay override from before name7 turned the delay off, kept in the defaults
-    /// so an IME restart while name7 is selected (a reinstall) still restores the user's own value.
-    private static let delayBeforeName7Key = "capsLockDelayOverrideBeforeName7"
-
     private let systemCapsLock = SystemCapsLock()
-    private var capsLockPresses = CapsLockPressFilter()
     private var stateObservation: ObservationToken?
     private var sourceObservation: NSObjectProtocol?
 
     func start() {
-        stateObservation = state.addObserver { change in
+        stateObservation = state.addObserver { [weak self] change in
             Log.capsLock.notice("mode \(change.mode.rawValue, privacy: .public) reason \(String(describing: change.reason), privacy: .public)")
+            self?.syncSystemCapsLock()
         }
         sourceObservation = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
@@ -45,20 +40,19 @@ final class InputRuntime {
             MainActor.assumeIsolated { InputRuntime.shared.readSelection() }
         }
         readSelection()
-        releaseSystemCapsLock()
     }
 
-    /// Hands the Caps Lock delay back when the IME quits, so removing name7 leaves the system default.
+    /// Gives the Caps Lock key and lock back when the IME quits, so removing name7 leaves them as macOS has them.
     func stop() {
-        updateCapsLockDelay(off: false)
+        systemCapsLock.unmapCapsLockKey()
+        systemCapsLock.set(on: false)
     }
 
-    /// Activation re-reads the selection, which also turns the delay off again after a restart or a
-    /// reconnected keyboard dropped the override.
+    /// Activation re-reads the selection, which also maps the Caps Lock key again after a restart or a
+    /// reconnected keyboard dropped the mapping.
     func activate(_ controller: Name7InputController) {
         activeController = controller
         readSelection()
-        releaseSystemCapsLock()
     }
 
     func deactivate(_ controller: Name7InputController) {
@@ -82,31 +76,21 @@ final class InputRuntime {
         return rect == .zero ? nil : rect
     }
 
-    /// Classifies a Caps Lock key (keyCode 57) flagsChanged event by the key state at handling time,
-    /// which needs no permission and follows the lock, so only the press edge of a tap counts.
-    /// The lock is turned off after every edge so it never uppercases text that bypasses the IME;
-    /// the system reports that reset with keyCode 255, so it never counts as a tap.
-    /// VS Code hands the IME a copy of each press, so a press that reads the same HID flagsChanged
-    /// counter as the last counted tap is dropped (see `CapsLockPressFilter`).
-    /// Returns whether the event is a new tap.
-    func capsLockKeyChanged(timestamp: TimeInterval, lockOn: Bool) -> Bool {
-        let keyIsDown = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(CapsLockEdge.capsLockKeyCode))
-        let hidCounter = Self.hidFlagsChangedCounter()
-        let edge = CapsLockEdge(keyCode: CapsLockEdge.capsLockKeyCode, keyIsDown: keyIsDown)
-        let isTap = capsLockPresses.isNewTap(edge, hidCounter: hidCounter)
-        systemCapsLock.turnOff()
-        let verdict = isTap ? "tap" : edge == .press ? "duplicate" : "ignored"
-        Log.capsLock.notice("capslock event t=\(timestamp, format: .fixed(precision: 6), privacy: .public) hid=\(hidCounter, privacy: .public) lock=\(lockOn, privacy: .public) down=\(keyIsDown, privacy: .public) \(verdict, privacy: .public)")
-        return isTap
+    /// A Caps Lock key that still toggles the lock (keyCode 57) is one name7's mapping does not cover yet,
+    /// such as a keyboard connected while name7 is selected: map it now and put the lock back. That press
+    /// switches nothing; the next one arrives as F18.
+    func unmappedCapsLockKeyPressed() {
+        Log.capsLock.notice("unmapped caps lock key; mapping again")
+        systemCapsLock.mapCapsLockKey()
+        syncSystemCapsLock()
     }
 
-    /// Logs the counter when the IME's own lock reset (keyCode 255) arrives, to show whether the reset moves it.
-    func capsLockResetSeen(timestamp: TimeInterval) {
-        Log.capsLock.notice("lock reset t=\(timestamp, format: .fixed(precision: 6), privacy: .public) hid=\(Self.hidFlagsChangedCounter(), privacy: .public)")
-    }
-
-    private static func hidFlagsChangedCounter() -> UInt32 {
-        CGEventSource.counterForEventType(.hidSystemState, eventType: .flagsChanged)
+    /// The Caps Lock lock, and with it the key's light, is on exactly while name7 is selected with the
+    /// uppercase lock on. Fields that bypass the IME (password fields) then type uppercase too.
+    func syncSystemCapsLock() {
+        let wanted = isSelected && state.uppercaseLock
+        guard systemCapsLock.isOn != wanted else { return }
+        systemCapsLock.set(on: wanted)
     }
 
     private func readSelection() {
@@ -114,33 +98,12 @@ final class InputRuntime {
         let bundleID = source.flatMap { TISGetInputSourceProperty($0, kTISPropertyBundleID) }
             .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
         isSelected = bundleID == InputMethodIdentity.bundleIdentifier
-        updateCapsLockDelay(off: isSelected)
-        selectionChanged?()
-    }
-
-    /// The macOS Caps Lock delay ignores presses shorter than about 90 ms, and with name7 every tap is a
-    /// press that turns the lock on, so fast taps never reached the IME. The delay is off while name7 is
-    /// selected and back to its previous value otherwise.
-    private func updateCapsLockDelay(off: Bool) {
-        let defaults = UserDefaults.standard
-        if off {
-            if defaults.object(forKey: Self.delayBeforeName7Key) == nil {
-                let previous = systemCapsLock.delayOverride ?? SystemCapsLock.systemDelay
-                defaults.set(previous, forKey: Self.delayBeforeName7Key)
-                Log.capsLock.notice("caps lock delay off (was \(previous, privacy: .public))")
-            }
-            systemCapsLock.setDelayOverride(0)
-        } else if let previous = defaults.object(forKey: Self.delayBeforeName7Key) as? Int {
-            systemCapsLock.setDelayOverride(previous)
-            defaults.removeObject(forKey: Self.delayBeforeName7Key)
-            Log.capsLock.notice("caps lock delay restored to \(previous, privacy: .public)")
+        if isSelected {
+            systemCapsLock.mapCapsLockKey()
+        } else {
+            systemCapsLock.unmapCapsLockKey()
         }
-    }
-
-    /// Turns the system lock off when something other than a tap turned it on.
-    func releaseSystemCapsLock() {
-        guard systemCapsLock.isOn else { return }
-        systemCapsLock.turnOff()
-        Log.capsLock.notice("system lock released")
+        syncSystemCapsLock()
+        selectionChanged?()
     }
 }
