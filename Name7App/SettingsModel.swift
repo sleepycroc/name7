@@ -43,10 +43,19 @@ final class SettingsModel {
         Self.postChanged()
     }
 
+    /// Asks the running input method to show the switch popup once with the stored style.
+    func previewPopup() {
+        Self.post(SettingsDomain.previewPopupNotification)
+    }
+
     private static func postChanged() {
         CFPreferencesAppSynchronize(SettingsDomain.suiteName as CFString)
+        post(SettingsDomain.changedNotification)
+    }
+
+    private static func post(_ name: String) {
         DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name(SettingsDomain.changedNotification), object: nil, userInfo: nil, deliverImmediately: true
+            Notification.Name(name), object: nil, userInfo: nil, deliverImmediately: true
         )
     }
 

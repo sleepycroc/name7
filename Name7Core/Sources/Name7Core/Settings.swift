@@ -7,6 +7,8 @@ public enum SettingsDomain {
     /// Distributed notification posted after every write, by the app and by the input method.
     public static let changedNotification = "io.github.sleepycroc.name7.settingsChanged"
     public static let appBundleIdentifier = "io.github.sleepycroc.name7"
+    /// Distributed notification the app posts so the input method shows the switch popup once with the current style.
+    public static let previewPopupNotification = "io.github.sleepycroc.name7.previewPopup"
 }
 
 /// How name7's menu bar item names the languages.
@@ -33,25 +35,37 @@ public struct Settings: Equatable, Sendable {
     public static let defaults = Settings(
         longPressUppercaseLock: false,
         longPressThreshold: CapsPressClassifier.defaultThreshold,
-        languageLabel: .hanA
+        languageLabel: .hanA,
+        popup: .defaults
     )
 
     public var longPressUppercaseLock: Bool
     /// Seconds a Caps Lock press is held before it is a long press, within `thresholdRange`.
     public var longPressThreshold: TimeInterval
     public var languageLabel: LanguageLabel
+    public var popup: PopupStyle
 
-    public init(longPressUppercaseLock: Bool, longPressThreshold: TimeInterval, languageLabel: LanguageLabel) {
+    public init(
+        longPressUppercaseLock: Bool,
+        longPressThreshold: TimeInterval,
+        languageLabel: LanguageLabel,
+        popup: PopupStyle = .defaults
+    ) {
         self.longPressUppercaseLock = longPressUppercaseLock
         self.longPressThreshold = longPressThreshold
         self.languageLabel = languageLabel
+        self.popup = popup
     }
 
-    /// A missing or non-finite value is the default; any other is clamped into `thresholdRange`.
     static func validThreshold(_ value: TimeInterval?) -> TimeInterval {
-        guard let value, value.isFinite else { return defaults.longPressThreshold }
-        return min(max(value, thresholdRange.lowerBound), thresholdRange.upperBound)
+        clamped(value, to: thresholdRange, default: defaults.longPressThreshold)
     }
+}
+
+/// A missing or non-finite value is `fallback`; any other is clamped into `range`.
+func clamped(_ value: Double?, to range: ClosedRange<Double>, default fallback: Double) -> Double {
+    guard let value, value.isFinite else { return fallback }
+    return min(max(value, range.lowerBound), range.upperBound)
 }
 
 /// Reads and writes `Settings` and the status values next to them in an injected `UserDefaults`.
@@ -62,6 +76,22 @@ public struct SettingsStore {
     static let labelKey = "languageLabel"
     static let appPathKey = "settingsAppPath"
     static let capsLockKeyboardsSkippedKey = "capsLockKeyboardsSkipped"
+    static let popupEnabledKey = "popup.enabled"
+    static let popupPresetKey = "popup.preset"
+    static let popupBackgroundColorKey = "popup.backgroundColor"
+    static let popupTextColorKey = "popup.textColor"
+    static let popupOpacityKey = "popup.opacity"
+    static let popupShapeKey = "popup.shape"
+    static let popupSizeKey = "popup.size"
+    static let popupPositionKey = "popup.position"
+    static let popupDurationKey = "popup.duration"
+    static let popupKoreanTextKey = "popup.koreanText"
+    static let popupEnglishTextKey = "popup.englishText"
+    static let popupKeys = [
+        popupEnabledKey, popupPresetKey, popupBackgroundColorKey, popupTextColorKey, popupOpacityKey, popupShapeKey,
+        popupSizeKey, popupPositionKey, popupDurationKey, popupKoreanTextKey, popupEnglishTextKey,
+    ]
+    static let settingsKeys = [longPressKey, thresholdKey, labelKey] + popupKeys
 
     private let defaults: UserDefaults
 
@@ -73,20 +103,69 @@ public struct SettingsStore {
         Settings(
             longPressUppercaseLock: defaults.bool(forKey: Self.longPressKey),
             longPressThreshold: Settings.validThreshold(defaults.object(forKey: Self.thresholdKey) as? Double),
-            languageLabel: (defaults.object(forKey: Self.labelKey) as? String).flatMap(LanguageLabel.init(rawValue:))
-                ?? Settings.defaults.languageLabel
+            languageLabel: value(Self.labelKey) ?? Settings.defaults.languageLabel,
+            popup: loadPopup()
         )
+    }
+
+    private func loadPopup() -> PopupStyle {
+        let fallback = PopupStyle.defaults
+        return PopupStyle(
+            enabled: defaults.object(forKey: Self.popupEnabledKey) as? Bool ?? fallback.enabled,
+            preset: value(Self.popupPresetKey) ?? fallback.preset,
+            backgroundColor: PopupStyle.validColor(defaults.object(forKey: Self.popupBackgroundColorKey) as? String),
+            textColor: PopupStyle.validColor(defaults.object(forKey: Self.popupTextColorKey) as? String),
+            opacity: clamped(defaults.object(forKey: Self.popupOpacityKey) as? Double,
+                             to: PopupStyle.opacityRange, default: fallback.opacity),
+            shape: value(Self.popupShapeKey) ?? fallback.shape,
+            size: value(Self.popupSizeKey) ?? fallback.size,
+            position: value(Self.popupPositionKey) ?? fallback.position,
+            duration: clamped(defaults.object(forKey: Self.popupDurationKey) as? Double,
+                              to: PopupStyle.durationRange, default: fallback.duration),
+            koreanText: PopupStyle.validText(defaults.object(forKey: Self.popupKoreanTextKey) as? String),
+            englishText: PopupStyle.validText(defaults.object(forKey: Self.popupEnglishTextKey) as? String)
+        )
+    }
+
+    /// A stored raw value of `Value`; nil when missing or unknown.
+    private func value<Value: RawRepresentable<String>>(_ key: String) -> Value? {
+        (defaults.object(forKey: key) as? String).flatMap(Value.init(rawValue:))
     }
 
     public func save(_ settings: Settings) {
         defaults.set(settings.longPressUppercaseLock, forKey: Self.longPressKey)
         defaults.set(Settings.validThreshold(settings.longPressThreshold), forKey: Self.thresholdKey)
         defaults.set(settings.languageLabel.rawValue, forKey: Self.labelKey)
+        savePopup(settings.popup)
+    }
+
+    private func savePopup(_ popup: PopupStyle) {
+        defaults.set(popup.enabled, forKey: Self.popupEnabledKey)
+        defaults.set(popup.preset.rawValue, forKey: Self.popupPresetKey)
+        setOptional(PopupStyle.validColor(popup.backgroundColor), forKey: Self.popupBackgroundColorKey)
+        setOptional(PopupStyle.validColor(popup.textColor), forKey: Self.popupTextColorKey)
+        defaults.set(clamped(popup.opacity, to: PopupStyle.opacityRange, default: PopupStyle.defaults.opacity),
+                     forKey: Self.popupOpacityKey)
+        defaults.set(popup.shape.rawValue, forKey: Self.popupShapeKey)
+        defaults.set(popup.size.rawValue, forKey: Self.popupSizeKey)
+        defaults.set(popup.position.rawValue, forKey: Self.popupPositionKey)
+        defaults.set(clamped(popup.duration, to: PopupStyle.durationRange, default: PopupStyle.defaults.duration),
+                     forKey: Self.popupDurationKey)
+        setOptional(PopupStyle.validText(popup.koreanText), forKey: Self.popupKoreanTextKey)
+        setOptional(PopupStyle.validText(popup.englishText), forKey: Self.popupEnglishTextKey)
+    }
+
+    private func setOptional(_ value: String?, forKey key: String) {
+        if let value {
+            defaults.set(value, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     /// Removes only the settings; the last language, the app path and the Caps Lock status stay.
     public func reset() {
-        for key in [Self.longPressKey, Self.thresholdKey, Self.labelKey] {
+        for key in Self.settingsKeys {
             defaults.removeObject(forKey: key)
         }
     }

@@ -51,7 +51,7 @@ func theThresholdIsClampedAndANonFiniteOneIsTheDefault(stored: Double, loaded: D
     store.reset()
 
     #expect(store.load() == .defaults)
-    for key in [SettingsStore.longPressKey, SettingsStore.thresholdKey, SettingsStore.labelKey] {
+    for key in SettingsStore.settingsKeys {
         #expect(defaults.object(forKey: key) == nil)
     }
     #expect(defaults.string(forKey: SharedInputState.modeKey) == "english")

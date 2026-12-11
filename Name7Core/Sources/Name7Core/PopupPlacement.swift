@@ -17,6 +17,14 @@ public enum PopupPlacement {
         return CGRect(origin: origin, size: size)
     }
 
+    /// Puts a popup of `size` in the middle of `visibleFrame`.
+    public static func centered(size: CGSize, in visibleFrame: CGRect) -> CGRect {
+        CGRect(
+            origin: CGPoint(x: visibleFrame.midX - size.width / 2, y: visibleFrame.midY - size.height / 2),
+            size: size
+        )
+    }
+
     private static func clamp(_ value: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {
         max(lower, min(value, upper))
     }
