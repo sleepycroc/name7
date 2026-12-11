@@ -21,13 +21,12 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         let type = event.type
-        let timestamp = event.timestamp
         let keyCode = event.keyCode
         let flags = event.modifierFlags
         let characters = type == .keyDown ? event.characters ?? "" : ""
         nonisolated(unsafe) let client = sender as? IMKTextInput
         return MainActor.assumeIsolated {
-            handle(type, timestamp: timestamp, keyCode: keyCode, flags: flags, characters: characters, client: client)
+            handle(type, keyCode: keyCode, flags: flags, characters: characters, client: client)
         }
     }
 
@@ -60,7 +59,7 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
     }
 
     private func handle(
-        _ type: NSEvent.EventType, timestamp: TimeInterval, keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String,
+        _ type: NSEvent.EventType, keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String,
         client: IMKTextInput?
     ) -> Bool {
         switch type {

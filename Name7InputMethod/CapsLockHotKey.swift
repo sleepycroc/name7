@@ -4,10 +4,17 @@ import Name7Core
 /// The mapped Caps Lock key (F18) as a system hot key while name7 is selected (no permission). macOS hands
 /// a hot key to its owner before any app sees the key, so terminals that turn a key an input method left
 /// without text into their own escape sequence (Ghostty-based ones) never get it, and the hot key reports
-/// the release too, which input method key events never do.
+/// the release too, which input method key events never do. One hot key per modifier combination, so
+/// the key still switches while Shift, Control, Option or Command is held.
 @MainActor
 final class CapsLockHotKey {
-    private var hotKey: EventHotKeyRef?
+    private static let modifierCombinations: [UInt32] = (0..<16).map { bits in
+        [cmdKey, shiftKey, optionKey, controlKey].enumerated()
+            .filter { bits & (1 << $0.offset) != 0 }
+            .reduce(0) { $0 | UInt32($1.element) }
+    }
+
+    private var hotKeys: [EventHotKeyRef] = []
 
     init() {
         var types = [
@@ -27,17 +34,21 @@ final class CapsLockHotKey {
     }
 
     func register() {
-        guard hotKey == nil else { return }
+        guard hotKeys.isEmpty else { return }
         let id = EventHotKeyID(signature: OSType(0x6E37_636B), id: 1)
-        let status = RegisterEventHotKey(UInt32(CapsLockKeyMapping.f18KeyCode), 0, id, GetApplicationEventTarget(), 0, &hotKey)
-        if status != noErr {
-            Log.capsLock.error("RegisterEventHotKey(F18) failed: \(status, privacy: .public)")
+        for modifiers in Self.modifierCombinations {
+            var hotKey: EventHotKeyRef?
+            let status = RegisterEventHotKey(UInt32(CapsLockKeyMapping.f18KeyCode), modifiers, id, GetApplicationEventTarget(), 0, &hotKey)
+            if let hotKey {
+                hotKeys.append(hotKey)
+            } else {
+                Log.capsLock.error("RegisterEventHotKey(F18, \(modifiers, privacy: .public)) failed: \(status, privacy: .public)")
+            }
         }
     }
 
     func unregister() {
-        guard let hotKey else { return }
-        UnregisterEventHotKey(hotKey)
-        self.hotKey = nil
+        for hotKey in hotKeys { UnregisterEventHotKey(hotKey) }
+        hotKeys = []
     }
 }
