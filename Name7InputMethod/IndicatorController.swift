@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import Name7Core
 
 /// Shows the current language as `한` / `A` / `A⇪` in name7's menu bar item and, on every switch, briefly
@@ -18,7 +17,6 @@ final class IndicatorController: NSObject {
     /// press replaces it first.
     private var heldTap: StateChange?
     private var stateObservation: ObservationToken?
-    private var sourceObservation: NSObjectProtocol?
 
     static func start(runtime: InputRuntime) {
         current = IndicatorController(runtime: runtime)
@@ -42,20 +40,15 @@ final class IndicatorController: NSObject {
         runtime.capsLockReleased = { [weak self] in
             self?.showHeldTap()
         }
-        sourceObservation = DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showWhileSelected() }
+        runtime.selectionChanged = { [weak self] in
+            self?.showWhileSelected()
         }
         showWhileSelected()
     }
 
     /// The item belongs to name7, so it hides while another input source is selected.
     private func showWhileSelected() {
-        let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
-        let bundleID = source.flatMap { TISGetInputSourceProperty($0, kTISPropertyBundleID) }
-            .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
-        statusItem.isVisible = bundleID == InputMethodIdentity.bundleIdentifier
+        statusItem.isVisible = runtime.isSelected
     }
 
     @objc private func pickLanguage(_ sender: NSMenuItem) {
