@@ -37,4 +37,17 @@ struct PopupPlacementTests {
         let frame = PopupPlacement.frame(size: size, caret: caret, visibleFrame: visibleFrame)
         #expect(frame.origin == CGPoint(x: 300, y: visibleFrame.minY))
     }
+
+    @Test func centersInTheVisibleFrame() {
+        let frame = PopupPlacement.centered(size: size, in: visibleFrame)
+        #expect(frame == CGRect(x: 700, y: 435, width: 40, height: 30))
+        #expect(frame.midX == visibleFrame.midX)
+        #expect(frame.midY == visibleFrame.midY)
+    }
+
+    @Test func atTheMouseItGoesBelowThePointer() {
+        let mouse = CGRect(origin: CGPoint(x: 500, y: 600), size: .zero)
+        let frame = PopupPlacement.frame(size: size, caret: mouse, visibleFrame: visibleFrame)
+        #expect(frame == CGRect(x: 500, y: 600 - PopupPlacement.gap - 30, width: 40, height: 30))
+    }
 }

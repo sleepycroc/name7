@@ -2,11 +2,13 @@ import SwiftUI
 
 enum SettingsPane: CaseIterable, Hashable {
     case general
+    case popup
     case install
 
     var title: String {
         switch self {
         case .general: "일반"
+        case .popup: "전환 팝업"
         case .install: "설치"
         }
     }
@@ -14,6 +16,7 @@ enum SettingsPane: CaseIterable, Hashable {
     var systemImage: String {
         switch self {
         case .general: "gearshape"
+        case .popup: "text.bubble"
         case .install: "square.and.arrow.down"
         }
     }
@@ -33,6 +36,7 @@ struct SettingsWindow: View {
         } detail: {
             switch selection ?? .general {
             case .general: GeneralSettingsView()
+            case .popup: PopupSettingsView()
             case .install: InstallerView()
             }
         }
