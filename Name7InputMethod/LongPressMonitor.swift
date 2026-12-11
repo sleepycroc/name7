@@ -1,10 +1,9 @@
 import AppKit
-import CoreGraphics
 import Name7Core
 
-/// The opt-in long-press uppercase lock. The controller reports every press and release of the mapped
-/// Caps Lock key (F18), and while the menu option is on a press held for the threshold sends
-/// `.capsLockLongPress`. Ordinary key events need no permission.
+/// The opt-in long-press uppercase lock. The Caps Lock hot key reports every press and release of the
+/// mapped Caps Lock key (F18), and while the menu option is on a press held for the threshold sends
+/// `.capsLockLongPress`. No permission is involved.
 @MainActor
 final class LongPressMonitor: NSObject {
     static let enabledKey = "longPressUppercaseLock"
@@ -69,16 +68,8 @@ final class LongPressMonitor: NSObject {
         runtime.capsLockHeld = false
     }
 
-    /// The key state read here confirms the key is still down, so a release whose key-up never reached
-    /// the IME ends the press as a tap instead of turning it into a long press.
     private func thresholdReached(ofPressAt time: TimeInterval) {
-        let isDown = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(CapsLockKeyMapping.f18KeyCode))
         guard classifier.reachedThreshold(ofPressAt: time) else { return }
-        guard isDown else {
-            Log.capsLock.notice("caps key up at the threshold without a release event")
-            runtime.capsLockHeld = false
-            return
-        }
         Log.capsLock.notice("caps key hold reached the threshold")
         runtime.send(.capsLockLongPress)
     }

@@ -26,6 +26,7 @@ final class InputRuntime {
     var selectionChanged: (() -> Void)?
 
     private let systemCapsLock = SystemCapsLock()
+    private lazy var capsLockHotKey = CapsLockHotKey()
     private var stateObservation: ObservationToken?
     private var sourceObservation: NSObjectProtocol?
 
@@ -44,6 +45,7 @@ final class InputRuntime {
 
     /// Gives the Caps Lock key and lock back when the IME quits, so removing name7 leaves them as macOS has them.
     func stop() {
+        capsLockHotKey.unregister()
         systemCapsLock.unmapCapsLockKey()
         if isSelected { systemCapsLock.set(on: false) }
     }
@@ -76,6 +78,12 @@ final class InputRuntime {
         return rect == .zero ? nil : rect
     }
 
+    /// One press or release of the mapped Caps Lock key: the press switches at once.
+    func capsLockKey(pressed: Bool, at time: TimeInterval) {
+        LongPressMonitor.capsLockKey(pressed: pressed, at: time)
+        if pressed { send(.capsLockTap) }
+    }
+
     /// A Caps Lock key that still toggles the lock (keyCode 57) is one name7's mapping does not cover yet,
     /// such as a keyboard connected while name7 is selected: map it now and put the lock back. That press
     /// switches nothing; the next one arrives as F18.
@@ -101,7 +109,9 @@ final class InputRuntime {
         isSelected = bundleID == InputMethodIdentity.bundleIdentifier
         if isSelected {
             systemCapsLock.mapCapsLockKey()
+            capsLockHotKey.register()
         } else {
+            capsLockHotKey.unregister()
             systemCapsLock.unmapCapsLockKey()
         }
         // Between two other sources the lock is the user's own Caps Lock; name7 only turns its own lock off when leaving.

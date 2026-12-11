@@ -16,7 +16,7 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
     private(set) var activeClient: IMKTextInput?
 
     override func recognizedEvents(_ sender: Any!) -> Int {
-        Int(NSEvent.EventTypeMask([.keyDown, .keyUp, .flagsChanged, .leftMouseDown]).rawValue)
+        Int(NSEvent.EventTypeMask([.keyDown, .flagsChanged, .leftMouseDown]).rawValue)
     }
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
@@ -25,10 +25,9 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
         let keyCode = event.keyCode
         let flags = event.modifierFlags
         let characters = type == .keyDown ? event.characters ?? "" : ""
-        let isRepeat = type == .keyDown && event.isARepeat
         nonisolated(unsafe) let client = sender as? IMKTextInput
         return MainActor.assumeIsolated {
-            handle(type, timestamp: timestamp, keyCode: keyCode, flags: flags, characters: characters, isRepeat: isRepeat, client: client)
+            handle(type, timestamp: timestamp, keyCode: keyCode, flags: flags, characters: characters, client: client)
         }
     }
 
@@ -62,23 +61,11 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
 
     private func handle(
         _ type: NSEvent.EventType, timestamp: TimeInterval, keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String,
-        isRepeat: Bool, client: IMKTextInput?
+        client: IMKTextInput?
     ) -> Bool {
         switch type {
-        case .keyDown where keyCode == CapsLockKeyMapping.f18KeyCode:
-            // The mapped Caps Lock key: the press switches at once and its key repeats are swallowed.
-            if !isRepeat {
-                LongPressMonitor.capsLockKey(pressed: true, at: timestamp)
-                apply(.capsLockTap, to: client)
-            }
-            return true
-        case .keyUp where keyCode == CapsLockKeyMapping.f18KeyCode:
-            LongPressMonitor.capsLockKey(pressed: false, at: timestamp)
-            return true
         case .keyDown:
             return apply(.key(keyCode: keyCode, characters: characters, modifiers: KeyModifiers(flags)), to: client)
-        case .keyUp:
-            return false
         case .flagsChanged where keyCode == Self.capsLockKeyCode:
             InputRuntime.shared.unmappedCapsLockKeyPressed()
             return true
