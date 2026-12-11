@@ -77,3 +77,15 @@ Caps Lock 두 번: 메뉴 막대 표시가 A → 한으로 바뀌고, TextEdit �
 ## 사용자가 직접 확인할 것
 
 - 카카오톡, Notion: 사용자 결정으로 v1 확인에서 뺐다. 로그인한 뒤 위 공통 시나리오를 쳐 보면 된다.
+
+## #42 이후 바뀐 점 (2026-12-11)
+
+이 문서의 Caps Lock 절(keyCode 57 `flagsChanged`, `hid=N … tap`/`duplicate` 로그, `system lock released`)과 길게 누르기 절의 입력 모니터링 내용은 #42 이전 빌드의 기록이다. #42부터 name7이 선택된 동안 Caps Lock은 키보드 매핑으로 F18이 되고, name7은 F18을 시스템 단축키로 받는다. 입력 모니터링은 쓰지 않는다.
+
+실제 키보드(사용자, 내장 키보드)로 확인한 결과:
+
+- 메모장·터미널에서 누름 17번에 `caps key press` 17줄, `caps key release` 17줄, 전환 17번. 2ms 잠금 감시가 본 F18 누름도 17번이었다.
+- 짧게 눌러 바꿀 때 Caps Lock 잠금(불)은 한 번도 켜지지 않았다. 잠금은 길게 눌러 대문자 고정이 켜진 두 구간(2.03초, 0.66초)에만 켜졌고, 짧게 눌러 한글로 바꾸는 순간 꺼졌다.
+- 길게 누르기 4번이 모두 0.5초 시점에 처리됐다(`caps key hold reached the threshold`). 입력 모니터링 허용은 없었다.
+- 두벌식을 고르면 `hidutil property --matching keyboard --get UserKeyMapping`이 빈 목록이 되고, name7을 다시 고르면 Caps Lock → F18 항목이 돌아왔다.
+- F18을 입력기 키 이벤트로 받던 중간 빌드는 keyUp을 한 번도 받지 못했고, Ghostty 기반 터미널(cmux)에 F18 문자열이 들어갔다. 시스템 단축키로 바꾼 뒤에는 둘 다 사라졌다.
