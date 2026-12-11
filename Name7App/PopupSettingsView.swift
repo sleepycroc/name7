@@ -66,10 +66,16 @@ struct PopupSettingsView: View {
                 .disabled(!popup.enabled)
 
                 Section {
-                    TextField("한국어", text: textBinding(\.koreanText),
-                              prompt: Text(model.settings.languageLabel.title(for: .korean, uppercaseLock: false)))
-                    TextField("영어", text: textBinding(\.englishText),
-                              prompt: Text(model.settings.languageLabel.title(for: .english, uppercaseLock: false)))
+                    PopupTextField(
+                        title: "한국어",
+                        prompt: model.settings.languageLabel.title(for: .korean, uppercaseLock: false),
+                        stored: popup.koreanText
+                    ) { text in model.update { $0.popup.koreanText = text } }
+                    PopupTextField(
+                        title: "영어",
+                        prompt: model.settings.languageLabel.title(for: .english, uppercaseLock: false),
+                        stored: popup.englishText
+                    ) { text in model.update { $0.popup.englishText = text } }
                 } header: {
                     Text("표시 글자")
                 } footer: {
@@ -145,11 +151,38 @@ struct PopupSettingsView: View {
         )
     }
 
-    private func textBinding(_ keyPath: WritableKeyPath<PopupStyle, String?>) -> Binding<String> {
-        Binding(
-            get: { model.settings.popup[keyPath: keyPath] ?? "" },
-            set: { text in model.update { $0.popup[keyPath: keyPath] = PopupStyle.validText(text) } }
-        )
+}
+
+/// A per-language popup text. The field keeps what is typed (spaces between characters, Korean still being
+/// composed) and stores the trimmed, 4-character value only when the edit ends: Return, losing focus, or
+/// leaving the pane. While it is not being edited it shows the stored value.
+private struct PopupTextField: View {
+    let title: String
+    let prompt: String
+    let stored: String?
+    let save: (String?) -> Void
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(title, text: $text, prompt: Text(prompt))
+            .focused($focused)
+            .onSubmit(endEdit)
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { endEdit() }
+            }
+            .onChange(of: stored) { _, newValue in
+                if !focused { text = newValue ?? "" }
+            }
+            .onAppear { text = stored ?? "" }
+            .onDisappear(perform: endEdit)
+    }
+
+    private func endEdit() {
+        let value = PopupStyle.validText(text)
+        save(value)
+        text = value ?? ""
     }
 }
 
