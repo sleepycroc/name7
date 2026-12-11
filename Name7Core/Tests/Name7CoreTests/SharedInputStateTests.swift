@@ -3,7 +3,7 @@ import Testing
 @testable import Name7Core
 
 /// Holds the values in memory: a real suite leaves a plist in ~/Library/Preferences even after
-/// `removePersistentDomain`. Overrides only the accessors `SharedInputState` uses.
+/// `removePersistentDomain`. Overrides only the accessors `SharedInputState` and `SettingsStore` use.
 final class MemoryDefaults: UserDefaults, @unchecked Sendable {
     private var values: [String: Any] = [:]
 
@@ -15,8 +15,32 @@ final class MemoryDefaults: UserDefaults, @unchecked Sendable {
         values[defaultName] as? String
     }
 
+    override func object(forKey defaultName: String) -> Any? {
+        values[defaultName]
+    }
+
+    override func bool(forKey defaultName: String) -> Bool {
+        values[defaultName] as? Bool ?? false
+    }
+
     override func set(_ value: Any?, forKey defaultName: String) {
         values[defaultName] = value
+    }
+
+    override func set(_ value: Bool, forKey defaultName: String) {
+        values[defaultName] = value
+    }
+
+    override func set(_ value: Double, forKey defaultName: String) {
+        values[defaultName] = value
+    }
+
+    override func set(_ value: Int, forKey defaultName: String) {
+        values[defaultName] = value
+    }
+
+    override func removeObject(forKey defaultName: String) {
+        values[defaultName] = nil
     }
 }
 

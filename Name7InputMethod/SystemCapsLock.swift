@@ -42,16 +42,24 @@ struct SystemCapsLock {
     }
 
     /// Adds name7's Caps Lock -> F18 entry to every keyboard; a keyboard whose Caps Lock the user
-    /// already maps keeps that mapping.
-    func mapCapsLockKey() {
+    /// already maps keeps that mapping. Returns how many keyboards were skipped that way or because their
+    /// mapping list could not be read.
+    @discardableResult
+    func mapCapsLockKey() -> Int {
+        var skipped = 0
         for keyboard in keyboards() {
-            guard let mappings = mappings(of: keyboard) else { continue }
+            guard let mappings = mappings(of: keyboard) else {
+                skipped += 1
+                continue
+            }
             guard let mapped = CapsLockKeyMapping.adding(to: mappings) else {
                 Log.capsLock.notice("caps lock key already mapped by the user; left alone")
+                skipped += 1
                 continue
             }
             if mapped != mappings { setMappings(mapped, of: keyboard) }
         }
+        return skipped
     }
 
     /// Removes name7's entry from every keyboard, keeping the user's own entries.

@@ -3,17 +3,16 @@ import Name7Core
 
 /// The opt-in long-press uppercase lock. The Caps Lock hot key reports every press and release of the
 /// mapped Caps Lock key (F18), and while the menu option is on a press held for the threshold sends
-/// `.capsLockLongPress`. No permission is involved.
+/// `.capsLockLongPress`. No permission is involved. The option and the threshold are settings, shared
+/// with the name7 app.
 @MainActor
 final class LongPressMonitor: NSObject {
-    static let enabledKey = "longPressUppercaseLock"
     private static var shared: LongPressMonitor?
     private static let title = "길게 눌러 대문자 고정"
 
     private let runtime: InputRuntime
-    private let defaults = UserDefaults.standard
     private let item = NSMenuItem(title: LongPressMonitor.title, action: #selector(toggleOption(_:)), keyEquivalent: "")
-    private var classifier = CapsPressClassifier()
+    private var classifier: CapsPressClassifier
 
     static func start(runtime: InputRuntime) {
         let monitor = LongPressMonitor(runtime: runtime)
@@ -21,6 +20,7 @@ final class LongPressMonitor: NSObject {
         monitor.item.target = monitor
         monitor.item.state = monitor.isEnabled ? .on : .off
         runtime.menu.addItem(monitor.item)
+        runtime.observeSettings { [weak monitor] in monitor?.apply($0) }
     }
 
     /// One press or release of the mapped Caps Lock key, with its event timestamp.
@@ -31,21 +31,24 @@ final class LongPressMonitor: NSObject {
 
     private init(runtime: InputRuntime) {
         self.runtime = runtime
+        classifier = CapsPressClassifier(threshold: runtime.settings.longPressThreshold)
     }
 
-    private var isEnabled: Bool {
-        get { defaults.bool(forKey: Self.enabledKey) }
-        set { defaults.set(newValue, forKey: Self.enabledKey) }
-    }
+    private var isEnabled: Bool { runtime.settings.longPressUppercaseLock }
 
     @objc private func toggleOption(_ sender: NSMenuItem) {
-        isEnabled.toggle()
-        item.state = isEnabled ? .on : .off
-        Log.capsLock.notice("long press option \(self.isEnabled ? "on" : "off", privacy: .public)")
-        if !isEnabled {
-            classifier = CapsPressClassifier()
-            runtime.capsLockHeld = false
-        }
+        var settings = runtime.settings
+        settings.longPressUppercaseLock.toggle()
+        Log.capsLock.notice("long press option \(settings.longPressUppercaseLock ? "on" : "off", privacy: .public)")
+        runtime.save(settings)
+    }
+
+    /// Turning the option off or changing the threshold drops an open press.
+    private func apply(_ settings: Settings) {
+        item.state = settings.longPressUppercaseLock ? .on : .off
+        guard !settings.longPressUppercaseLock || classifier.threshold != settings.longPressThreshold else { return }
+        classifier = CapsPressClassifier(threshold: settings.longPressThreshold)
+        runtime.capsLockHeld = false
     }
 
     /// The long press happens once the hold reaches the threshold while the key is still down, so its

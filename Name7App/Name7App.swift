@@ -1,9 +1,13 @@
 import SwiftUI
 
 struct Name7App: App {
+    init() {
+        SettingsModel.recordAppPath()
+    }
+
     var body: some Scene {
-        Window("name7 설치", id: "main") {
-            InstallerView()
+        Window("name7", id: "main") {
+            SettingsWindow()
         }
         .windowResizability(.contentSize)
     }
