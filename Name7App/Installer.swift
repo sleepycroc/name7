@@ -26,10 +26,12 @@ enum InstallError: LocalizedError {
     case embeddedBundleMissing
     case inputModeMissing
     case inputSource(action: String, output: String)
+    case capsLockRestore(status: Int32)
 
     var errorDescription: String? {
         switch self {
         case .embeddedBundleMissing: "앱 안에 입력기(Name7InputMethod.app)가 없습니다. 앱을 다시 빌드하세요."
+        case let .capsLockRestore(status): "Caps Lock을 되돌리지 못했습니다 (종료 코드 \(status))."
         case .inputModeMissing: "등록한 입력 소스를 찾지 못했습니다."
         case let .inputSource(action, output): "입력 소스 \(action)에 실패했습니다 (OSStatus \(output))."
         }
@@ -140,6 +142,21 @@ final class Installer {
         }
     }
 
+    /// Runs the embedded input method with `--restore-caps-lock`, so the same code that maps Caps Lock
+    /// removes name7's mapping from every keyboard and turns the lock off.
+    func restoreCapsLock() {
+        do {
+            guard let executableURL = embeddedURL.flatMap({ Bundle(url: $0)?.executableURL }) else {
+                throw InstallError.embeddedBundleMissing
+            }
+            let result = try runProcess(executableURL, [InputMethodIdentity.restoreCapsLockArgument])
+            guard result.status == 0 else { throw InstallError.capsLockRestore(status: result.status) }
+            message = "Caps Lock을 원래대로 돌렸습니다."
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
     func openInputSourceSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") else { return }
         NSWorkspace.shared.open(url)
@@ -147,19 +164,24 @@ final class Installer {
 
     @discardableResult
     private func run(_ command: InputSourceCommand, _ arguments: String...) throws -> String {
+        let result = try runProcess(Bundle.main.executableURL, [InputSourceCommand.flag, command.rawValue] + arguments)
+        guard result.status == 0 else {
+            if result.output == InputSourceCommand.missingSourceOutput { throw InstallError.inputModeMissing }
+            throw InstallError.inputSource(action: Self.actionName(command), output: result.output)
+        }
+        return result.output
+    }
+
+    private func runProcess(_ executableURL: URL?, _ arguments: [String]) throws -> (status: Int32, output: String) {
         let process = Process()
-        process.executableURL = Bundle.main.executableURL
-        process.arguments = [InputSourceCommand.flag, command.rawValue] + arguments
+        process.executableURL = executableURL
+        process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe
         try process.run()
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            if output == InputSourceCommand.missingSourceOutput { throw InstallError.inputModeMissing }
-            throw InstallError.inputSource(action: Self.actionName(command), output: output)
-        }
-        return output
+        return (process.terminationStatus, output)
     }
 
     private static func actionName(_ command: InputSourceCommand) -> String {
