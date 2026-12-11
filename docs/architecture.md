@@ -75,6 +75,12 @@ Experiments on macOS 26.6 (ad-hoc signed Debug build, menu read through the Text
 
 No signing identity is installed on the test Mac, so a signed build was not compared.
 
+### Restoring Caps Lock (#46)
+
+The 설치 pane's "Caps Lock 원래대로 되돌리기" runs the embedded input method executable (`Name7InputMethod.app/Contents/MacOS/Name7InputMethod --restore-caps-lock`, `InputMethodIdentity.restoreCapsLockArgument`) as a child process, like the TIS commands. The IME's `main.swift` checks that first argument before it starts `IMKServer`: it calls `SystemCapsLock.unmapCapsLockKey()` and `set(on: false)`, logs one `capslock` line and exits 0, with no IMK server, no UI and no defaults writes. So the app removes exactly the entry the IME adds (the user's own entries stay) with the same code and no permission. It is for a Caps Lock key left mapped to F18 after name7 ended abnormally; pressed while name7 is selected, the running IME maps the key again on its next activation or source change.
+
+The system option "Caps Lock 키로 ABC 입력 소스 전환" (`TISRomanSwitchState`, missing means on) is shown as a gray recommendation to turn it off, with "키보드 설정 열기", only while it is on. Since the user decision of 2026-12-11 (v1 spec, Caps Lock section) it is a recommendation, not the earlier orange warning: left on, it only sometimes overlaps with name7.
+
 ## Caps Lock key (D, mapped to F18 in #42)
 
 While name7 is the selected input source, every keyboard service carries one `UserKeyMapping` entry that turns the Caps Lock key (HID usage `0x700000039`) into F18 (`0x70000006D`): `SystemCapsLock.mapCapsLockKey()` adds it with `IOHIDServiceClientSetProperty` (public IOKit, no permission prompt) after reading the keyboard's current list, and `CapsLockKeyMapping` (Name7Core) keeps the user's own entries and leaves a keyboard alone when the user already maps Caps Lock. `InputRuntime` maps on start, on every activation and on every `kTISNotifySelectedKeyboardInputSourceChanged` that finds name7 selected, and removes only its entry (`unmapCapsLockKey()`) when another source is selected or the IME quits (`AppDelegate.applicationWillTerminate` -> `InputRuntime.stop()`). A reboot drops the mapping too, and the next activation adds it back.

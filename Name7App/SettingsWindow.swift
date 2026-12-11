@@ -40,6 +40,6 @@ struct SettingsWindow: View {
             case .install: InstallerView()
             }
         }
-        .frame(minHeight: 420)
+        .frame(height: 580)
     }
 }
