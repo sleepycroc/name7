@@ -9,6 +9,9 @@ struct InstallerView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("name7 입력기")
                 .font(.title2.bold())
+            Text("name7을 쓰는 동안 Caps Lock은 한/영 전환 키로 바뀝니다. 다른 입력 소스로 바꾸면 원래대로 돌아옵니다.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 6) {
                 statusRow("입력기 파일", installer.status.bundleInstalled, on: "설치됨", off: "없음")

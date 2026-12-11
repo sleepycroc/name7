@@ -21,13 +21,12 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         let type = event.type
-        let timestamp = event.timestamp
         let keyCode = event.keyCode
         let flags = event.modifierFlags
         let characters = type == .keyDown ? event.characters ?? "" : ""
         nonisolated(unsafe) let client = sender as? IMKTextInput
         return MainActor.assumeIsolated {
-            handle(type, timestamp: timestamp, keyCode: keyCode, flags: flags, characters: characters, client: client)
+            handle(type, keyCode: keyCode, flags: flags, characters: characters, client: client)
         }
     }
 
@@ -60,33 +59,28 @@ final class Name7InputController: IMKInputController, @unchecked Sendable {
     }
 
     private func handle(
-        _ type: NSEvent.EventType, timestamp: TimeInterval, keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String,
+        _ type: NSEvent.EventType, keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String,
         client: IMKTextInput?
     ) -> Bool {
         switch type {
         case .keyDown:
             return apply(.key(keyCode: keyCode, characters: characters, modifiers: KeyModifiers(flags)), to: client)
-        case .flagsChanged where keyCode == CapsLockEdge.capsLockKeyCode:
-            if InputRuntime.shared.capsLockKeyChanged(timestamp: timestamp, lockOn: flags.contains(.capsLock)) {
-                apply(.capsLockTap, to: client)
-            }
+        case .flagsChanged where keyCode == Self.capsLockKeyCode:
+            InputRuntime.shared.unmappedCapsLockKeyPressed()
             return true
         case .leftMouseDown:
             apply(.commit, to: client)
             return false
         case .flagsChanged:
             // Shift and the other modifiers must reach the app untouched; they never reach the engine.
-            if keyCode == SystemCapsLock.resetKeyCode {
-                InputRuntime.shared.capsLockResetSeen(timestamp: timestamp)
-            }
-            if flags.contains(.capsLock) {
-                InputRuntime.shared.releaseSystemCapsLock()
-            }
+            InputRuntime.shared.syncSystemCapsLock()
             return false
         default:
             return false
         }
     }
+
+    private static let capsLockKeyCode: UInt16 = 57
 
     @discardableResult
     func apply(_ event: EngineEvent, to client: IMKTextInput?) -> Bool {
