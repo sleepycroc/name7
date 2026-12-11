@@ -45,7 +45,7 @@ final class InputRuntime {
     /// Gives the Caps Lock key and lock back when the IME quits, so removing name7 leaves them as macOS has them.
     func stop() {
         systemCapsLock.unmapCapsLockKey()
-        systemCapsLock.set(on: false)
+        if isSelected { systemCapsLock.set(on: false) }
     }
 
     /// Activation re-reads the selection, which also maps the Caps Lock key again after a restart or a
@@ -97,13 +97,15 @@ final class InputRuntime {
         let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
         let bundleID = source.flatMap { TISGetInputSourceProperty($0, kTISPropertyBundleID) }
             .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+        let wasSelected = isSelected
         isSelected = bundleID == InputMethodIdentity.bundleIdentifier
         if isSelected {
             systemCapsLock.mapCapsLockKey()
         } else {
             systemCapsLock.unmapCapsLockKey()
         }
-        syncSystemCapsLock()
+        // Between two other sources the lock is the user's own Caps Lock; name7 only turns its own lock off when leaving.
+        if isSelected || wasSelected { syncSystemCapsLock() }
         selectionChanged?()
     }
 }

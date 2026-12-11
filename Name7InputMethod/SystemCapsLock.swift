@@ -45,7 +45,7 @@ struct SystemCapsLock {
     /// already maps keeps that mapping.
     func mapCapsLockKey() {
         for keyboard in keyboards() {
-            let mappings = mappings(of: keyboard)
+            guard let mappings = mappings(of: keyboard) else { continue }
             guard let mapped = CapsLockKeyMapping.adding(to: mappings) else {
                 Log.capsLock.notice("caps lock key already mapped by the user; left alone")
                 continue
@@ -57,14 +57,20 @@ struct SystemCapsLock {
     /// Removes name7's entry from every keyboard, keeping the user's own entries.
     func unmapCapsLockKey() {
         for keyboard in keyboards() {
-            let mappings = mappings(of: keyboard)
+            guard let mappings = mappings(of: keyboard) else { continue }
             let unmapped = CapsLockKeyMapping.removing(from: mappings)
             if unmapped != mappings { setMappings(unmapped, of: keyboard) }
         }
     }
 
-    private func mappings(of keyboard: IOHIDServiceClient) -> [CapsLockKeyMapping.Entry] {
-        IOHIDServiceClientCopyProperty(keyboard, Self.mappingKey as CFString) as? [CapsLockKeyMapping.Entry] ?? []
+    /// The keyboard's current entries; nil when one cannot be read as usages, so a rewrite never drops it.
+    private func mappings(of keyboard: IOHIDServiceClient) -> [CapsLockKeyMapping.Entry]? {
+        guard let value = IOHIDServiceClientCopyProperty(keyboard, Self.mappingKey as CFString) else { return [] }
+        guard let mappings = value as? [CapsLockKeyMapping.Entry] else {
+            Log.capsLock.error("UserKeyMapping has entries name7 cannot read; keyboard left alone")
+            return nil
+        }
+        return mappings
     }
 
     private func setMappings(_ mappings: [CapsLockKeyMapping.Entry], of keyboard: IOHIDServiceClient) {
