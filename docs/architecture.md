@@ -14,7 +14,7 @@
     - `EngineEvent`: `.key(keyCode: UInt16, characters: String, modifiers: KeyModifiers)`, `.capsLockTap`, `.capsLockLongPress`, `.selectMode(InputMode)` (a pick in name7's menu), `.commit` (click, focus loss, app switch, deactivate).
     - `EngineOutput`: `insert: String` (text to commit), `marked: String?` (nil = clear marked text), `passThrough: Bool` (let the app handle the original event).
     - Every key, Caps Lock signal and commit request goes through `handle`; stage 2 (auto conversion) later hooks word boundaries here.
-  - E (pure part): `public enum PopupPlacement { static func frame(size:, caret:, visibleFrame:) -> CGRect }`.
+  - E (pure part): `public enum PopupPlacement { static func frame(size:, caret:, visibleFrame:) -> CGRect; static func centered(size:, in:) -> CGRect }` and `public struct PopupLayout { init(fitting:shape:) }` (panel size and corner radius, #45).
   - F (pure part): `public struct CapsPressClassifier` - feeds press/release timestamps, returns `.tap` / `.longPress` given a threshold, and `reachedThreshold(ofPressAt:)` decides a long press while the key is still down.
   - G (pure part): `public struct InstallPlan` - given `{ registered: Bool, enabled: Bool, selected: Bool, bundleInstalled: Bool, bundleVersionMatches: Bool }` returns the ordered steps to run (copy, register, enable, select) so each step runs only when needed.
 - IME process (A creates the files, D fills them):
@@ -106,13 +106,39 @@ The settings live in the IME's defaults domain (`io.github.sleepycroc.inputmetho
 | `longPressUppercaseLock` | Bool | false |
 | `longPressThreshold` | seconds, clamped to 0.3...1.0; missing or non-finite reads as the default | 0.5 |
 | `languageLabel` | `hanA` (`한`/`A`), `gaA` (`가`/`A`), `koEn` (`KO`/`EN`); English gains `⇪` with the uppercase lock; an unknown value reads as the default | `hanA` |
+| `popup.*` | the switch popup's style, see Switch popup (#45) | the popup before settings |
 | `settingsAppPath` | the app's own path, written at every launch | - |
 | `capsLockKeyboardsSkipped` | keyboards whose Caps Lock name7 did not map (the user's own mapping or an unreadable list), written by the IME after every mapping | 0 |
 
-`SettingsStore.reset()` (모든 설정 초기화) removes the first three keys only; the last language, the app path and the Caps Lock status stay.
+`SettingsStore.reset()` (모든 설정 초기화) removes the first three keys and every `popup.*` key (`SettingsStore.settingsKeys`); the last language, the app path and the Caps Lock status stay.
 
 Sync: whoever writes (the app on every edit, the IME when its menu toggles the long press or the skipped count changes) calls `CFPreferencesAppSynchronize` on the domain and then posts the distributed notification `io.github.sleepycroc.name7.settingsChanged` with `deliverImmediately`. Readers synchronize before they load, so cfprefsd's cache never hands back an old value. The IME has one observer (`InputRuntime`), which reloads and, when the values changed, tells its handlers: the indicator re-titles the menu bar item with the new label, and `LongPressMonitor` updates its checkmark and builds a new `CapsPressClassifier` when the threshold changes or the option is off (dropping an open press). The poster receives its own notification too; reloading equal values does nothing, and no handler posts.
 
-App: the window "name7" is a `NavigationSplitView` with the panes 일반 (`GeneralSettingsView`: long press and threshold, menu bar label, the Caps Lock notice shown while `capsLockKeyboardsSkipped > 0`, reset with a confirmation) and 설치 (the installer view); it opens on 설치 while `~/Library/Input Methods/Name7InputMethod.app` is missing. `SettingsModel` opens the domain with `UserDefaults(suiteName:)` (neither target is sandboxed) and reloads on the notification.
+App: the window "name7" is a `NavigationSplitView` with the panes 일반 (`GeneralSettingsView`: long press and threshold, menu bar label, the Caps Lock notice shown while `capsLockKeyboardsSkipped > 0`, reset with a confirmation), 전환 팝업 (`PopupSettingsView`, see Switch popup) and 설치 (the installer view); it opens on 설치 while `~/Library/Input Methods/Name7InputMethod.app` is missing. `SettingsModel` opens the domain with `UserDefaults(suiteName:)` (neither target is sandboxed) and reloads on the notification.
 
 "설정…", the last item of name7's menu after a separator, opens `settingsAppPath` when that path exists, else the app LaunchServices finds for `io.github.sleepycroc.name7`, and activates it. The path comes first because several Debug builds share the bundle id.
+
+## Switch popup (#45)
+
+The popup on every switch (`ModePopup` in `IndicatorController.swift`) draws from `Settings.popup` (`PopupStyle`, Name7Core). The keys are prefixed `popup.`; every default is the popup before settings existed.
+
+| Key | Value | Default |
+|---|---|---|
+| `popup.enabled` | Bool; off shows no popup on switches | true |
+| `popup.preset` | `standard` (HUD material, label color), `light` (white, black text), `dark` (#262626, white text), `accent` (system accent color, white text) | `standard` |
+| `popup.backgroundColor`, `popup.textColor` | `#RRGGBB` (stored in upper case); anything else reads as nil, which uses the preset's color | nil |
+| `popup.opacity` | the background's opacity, clamped to 0.3...1.0; the text stays opaque | 1.0 |
+| `popup.shape` | `roundedRect` (radius 6), `pill`, `circle` | `roundedRect` |
+| `popup.size` | `small` 12 pt, `medium` 15 pt, `large` 20 pt (semibold system font) | `medium` |
+| `popup.position` | `caret` (the mouse when the caret is unknown), `screenCenter`, `mouse` | `caret` |
+| `popup.duration` | seconds shown before the 0.2 s fade, clamped to 0.3...2.0 | 0.7 |
+| `popup.koreanText`, `popup.englishText` | the text a switch to that language shows instead of the menu bar label; trimmed, cut to 4 characters, empty reads as nil; English gains `⇪` with the uppercase lock | nil |
+
+Unknown raw values and non-finite numbers read as the defaults, as for the other settings.
+
+- Look: `PopupStyle.fill` is `.material` only for `standard` without a custom background; a custom background is always a solid color, and picking a preset in the app drops both custom colors, so 기본 brings the material back. The panel's content view (layer-backed, clipping to the corner radius) holds an `NSVisualEffectView` (`.hudWindow`) and a solid layer view, one of them hidden, with the label as their sibling on top, so the opacity (the background view's `alphaValue`) never fades the text.
+- Size: `PopupLayout(fitting:shape:)` takes the label's fitting size. A rounded rectangle is the old popup (text + 16 wide, at least 30; text + 10 high; radius 6). A pill has radius height/2 and is at least as wide as high. A circle has diameter max(text width + 16, text height + 10) while the text is at most 1.2 times its line height wide; wider text (such as "대문자 고정 켬") gets the pill of the same height.
+- Place: `caret` uses `PopupPlacement.frame` at the caret (or a zero-size rect at the mouse), `mouse` always at the mouse, `screenCenter` uses `PopupPlacement.centered(size:in:)` in the visible frame of the screen with the caret (or the mouse).
+- Text: a tap or a menu pick shows the language's own text, else the menu bar label; a long press keeps "대문자 고정 켬/끔". The tap held back while the long-press option sees the key down (#38) is unchanged.
+- Preview: the app's "실제로 띄워 보기" posts the distributed notification `io.github.sleepycroc.name7.previewPopup` (`SettingsDomain.previewPopupNotification`); `IndicatorController` shows the Korean text once with the current style. The app has the focus then, so the caret position falls back to the mouse. Edits reach the IME through the settings-changed notification before any later press of the button.
+- App: `PopupSettingsView` (전환 팝업, between 일반 and 설치) edits every field through `SettingsModel.update` and draws a live preview of the Korean, English and long-press texts, measured with the same `NSTextField` label and `PopupLayout` as the IME, with an `NSVisualEffectView` (`NSViewRepresentable`) for the material.
