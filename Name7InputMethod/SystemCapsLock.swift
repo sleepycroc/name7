@@ -11,8 +11,6 @@ struct SystemCapsLock {
     private static let mappingKey = "UserKeyMapping"
 
     private let connection: io_connect_t
-    /// Keyboard services stay valid only as long as the client that copied them.
-    private let eventSystem = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
 
     init() {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
@@ -47,15 +45,15 @@ struct SystemCapsLock {
     @discardableResult
     func mapCapsLockKey() -> Int {
         var skipped = 0
-        for keyboard in keyboards() {
+        forEachKeyboard { keyboard in
             guard let mappings = mappings(of: keyboard) else {
                 skipped += 1
-                continue
+                return
             }
             guard let mapped = CapsLockKeyMapping.adding(to: mappings) else {
                 Log.capsLock.notice("caps lock key already mapped by the user; left alone")
                 skipped += 1
-                continue
+                return
             }
             if mapped != mappings { setMappings(mapped, of: keyboard) }
         }
@@ -64,8 +62,8 @@ struct SystemCapsLock {
 
     /// Removes name7's entry from every keyboard, keeping the user's own entries.
     func unmapCapsLockKey() {
-        for keyboard in keyboards() {
-            guard let mappings = mappings(of: keyboard) else { continue }
+        forEachKeyboard { keyboard in
+            guard let mappings = mappings(of: keyboard) else { return }
             let unmapped = CapsLockKeyMapping.removing(from: mappings)
             if unmapped != mappings { setMappings(unmapped, of: keyboard) }
         }
@@ -87,10 +85,17 @@ struct SystemCapsLock {
         }
     }
 
-    private func keyboards() -> [IOHIDServiceClient] {
-        let services = IOHIDEventSystemClientCopyServices(eventSystem) as? [IOHIDServiceClient] ?? []
-        return services.filter {
-            IOHIDServiceClientConformsTo($0, UInt32(kHIDPage_GenericDesktop), UInt32(kHIDUsage_GD_Keyboard)) != 0
+    /// Runs `body` on every keyboard service through a client made for this call. A client kept from an
+    /// earlier call can no longer write `UserKeyMapping` once the Mac has slept (#50), and keyboard services
+    /// stay valid only as long as the client that copied them.
+    private func forEachKeyboard(_ body: (IOHIDServiceClient) -> Void) {
+        let eventSystem = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
+        withExtendedLifetime(eventSystem) {
+            let services = IOHIDEventSystemClientCopyServices(eventSystem) as? [IOHIDServiceClient] ?? []
+            for keyboard in services
+            where IOHIDServiceClientConformsTo(keyboard, UInt32(kHIDPage_GenericDesktop), UInt32(kHIDUsage_GD_Keyboard)) != 0 {
+                body(keyboard)
+            }
         }
     }
 }
